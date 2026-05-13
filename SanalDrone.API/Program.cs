@@ -1,0 +1,33 @@
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+builder.Services.AddHttpClient<SanalDrone.API.Services.TkgmService>();
+builder.Services.AddHttpClient<SanalDrone.API.Services.TextToSpeechService>();
+
+builder.Services.AddScoped<SanalDrone.API.Services.DroneVideoEngine>();
+builder.Services.AddScoped<SanalDrone.API.Services.RenderService>();
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+app.MapControllers();
+
+app.Run();

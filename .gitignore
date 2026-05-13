@@ -1,0 +1,136 @@
+# =========================
+# .NET / ASP.NET Core
+# =========================
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build / publish outputs
+**/publish/
+**/Release/
+**/Debug/
+
+# Rider / JetBrains
+.idea/
+*.sln.iml
+
+# VS Code
+.vscode/
+
+# =========================
+# Secrets / configuration
+# =========================
+**/appsettings.Development.json
+**/appsettings.Production.json
+**/appsettings.Local.json
+**/appsettings.*.local.json
+*.secrets.json
+.env
+.env.*
+!.env.example
+
+# Keep appsettings.json, but it must contain empty/example keys only.
+# Do NOT put real API keys in appsettings.json.
+
+# =========================
+# API keys / local notes
+# =========================
+*.key
+*.pem
+*.pfx
+*.crt
+*.cer
+
+# =========================
+# Generated videos / audio / frames
+# =========================
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.aac
+*.m4a
+
+frames/
+**/frames/
+output/
+outputs/
+Output/
+Outputs/
+generated/
+Generated/
+temp/
+Temp/
+tmp/
+Tmp/
+
+# =========================
+# FFmpeg binaries
+# =========================
+SanalDrone.API/Tools/ffmpeg/
+**/Tools/ffmpeg/
+ffmpeg.exe
+ffprobe.exe
+ffplay.exe
+
+# =========================
+# Puppeteer / Chromium downloads
+# =========================
+**/Chrome/
+**/ChromeHeadlessShell/
+**/.local-chromium/
+**/chromium/
+
+# =========================
+# Logs
+# =========================
+*.log
+logs/
+Logs/
+
+# =========================
+# OS files
+# =========================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# =========================
+# NuGet
+# =========================
+*.nupkg
+packages/
+.nuget/
+
+# =========================
+# Test results / coverage
+# =========================
+TestResults/
+coverage/
+coverage.xml
+*.coverage
+*.coveragexml
+
+# =========================
+# Database / local storage
+# =========================
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.dump
+
+# =========================
+# Node / frontend if added later
+# =========================
+node_modules/
+dist/
+build/
+.cache/

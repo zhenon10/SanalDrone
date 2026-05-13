@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MbfSoft Sanal Emlak Yardımcısı</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="top">
+      <div class="brand">
+        <h1>SanalDrone</h1>
+        <p>
+          TKGM parsel GeoJSON’u alır, Cesium ile parsel odaklı dikey video üretir ve isteğe bağlı olarak AI seslendirme ekler.
+        </p>
+      </div>
+      <div class="links">
+        <a class="pill" href="/swagger" target="_blank" rel="noopener">Swagger UI</a>
+        <span class="pill">POST /api/drone/generate</span>
+        <span class="pill">GET /api/tkgm/iller</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="card">
+        <h2>Parsel bilgileri</h2>
+        <p class="sub">İl, ilçe ve mahalle TKGM listelerinden seçilir; mahalle kimliği otomatik dolar. Ada / parsel elle girilir.</p>
+
+        <form id="drone-form" class="grid" autocomplete="off">
+          <div class="field span-2">
+            <label for="il-select">İl</label>
+            <select id="il-select" required>
+              <option value="">İl seçin…</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ilce-select">İlçe</label>
+            <select id="ilce-select" required disabled>
+              <option value="">Önce il seçin</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="mahalle-select">Mahalle</label>
+            <select id="mahalle-select" required disabled>
+              <option value="">Önce ilçe seçin</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ada">Ada</label>
+            <input id="ada" name="ada" required placeholder="Örn. 247" />
+          </div>
+
+          <div class="field">
+            <label for="parsel">Parsel</label>
+            <input id="parsel" name="parsel" required placeholder="Örn. 1" />
+          </div>
+          <div class="field span-2">
+            <label for="render-mode">Video modu</label>
+            <select id="render-mode" name="renderMode">
+              <option value="ParcelShorts" selected>Ekonomik Shorts — düşük maliyetli uydu görünüm</option>
+              <option value="Premium3D">Premium 3D — Google Photorealistic 3D Tiles</option>
+            </select>
+            <small class="hint">
+              Premium 3D modunda Google 3D Tiles istekleri ücretlendirilir. Ekonomik Shorts modunda Google 3D Tiles kullanılmaz.
+            </small>
+          </div>
+          <div class="field span-2">
+            <label for="voiceover-text">Seslendirme metni</label>
+            <textarea
+              id="voiceover-text"
+              name="voiceoverText"
+              rows="5"
+              maxlength="700"
+              placeholder="Örn. Balıkesir İvrindi ilçesi, Çukuroba Mahallesi’nde yer alan 247 ada 1 parsel. Yol kenarındaki konumuyla ulaşımı kolay, yatırım amaçlı değerlendirmeye uygun bir fırsat. Detaylı bilgi için bizimle iletişime geçebilirsiniz."></textarea>
+            <small class="hint">20 saniyelik video için ideal uzunluk yaklaşık 35–45 kelimedir. Boş bırakırsanız video sessiz üretilir.</small>
+          </div>
+
+          <div class="field">
+            <label for="voice-select">Ses</label>
+            <select id="voice-select" name="voice">
+              <option value="nova" selected>Nova</option>
+              <option value="alloy">Alloy</option>
+              <option value="shimmer">Shimmer</option>
+              <option value="onyx">Onyx</option>
+              <option value="echo">Echo</option>
+              <option value="fable">Fable</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="sample-text-btn">Örnek metin</label>
+            <button class="ghost" type="button" id="sample-text-btn">Örnek seslendirme ekle</button>
+          </div>
+
+          <div class="span-2 actions">
+            <button class="primary" type="submit" id="submit-btn">Videoyu üret</button>
+            <button class="ghost" type="button" id="reset-btn">Temizle</button>
+            <span id="badge" class="badge" hidden></span>
+          </div>
+        </form>
+
+        <div class="note">
+          Seslendirme için OpenAI API anahtarı sunucuda yapılandırılmış olmalıdır
+          (<code>OpenAI:ApiKey</code>). Anahtarları repoya koymayın.
+        </div>
+      </section>
+
+      <section class="card panel" id="result-panel">
+        <h2>Sonuç</h2>
+        <p class="sub">Başarılı yanıtta <code>finalVideo</code> yolu üretilen MP4 dosyasını gösterir (MVP: yerel disk).</p>
+        <div class="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="status-line">Hazır.</span>
+        </div>
+        <pre class="out" id="output"></pre>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>SanalDrone.API — statik arayüz <code>wwwroot</code></span>
+      <span>Üretimde anahtarları asla repoya koymayın; user secrets / ortam değişkeni kullanın.</span>
+    </footer>
+  </div>
+
+  <script src="/js/app.js" defer></script>
+</body>
+</html>

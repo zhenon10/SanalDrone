@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+
+    <style>
+        html,
+        body,
+        #cesiumContainer {
+            width: 1080px;
+            height: 1920px;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: black;
+        }
+
+        .cesium-viewer-bottom,
+        .cesium-widget-credits {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="cesiumContainer"></div>
+
+    <script>
+        let viewer = null;
+        let parcelBoundingSphere = null;
+        let parcelCenter = null;
+        let targetParcelEntity = null;
+
+        let farRange = 780;
+        let midRange = 520;
+        let closeRange = 320;
+
+        window.isSceneReady = false;
+        window.totalRenderFrames = window.totalRenderFrames || 480;
+        window.renderFps = window.renderFps || 24;
+        window.renderDurationSeconds = window.renderDurationSeconds || 20;
+        window.enableGoogle3DTiles = window.enableGoogle3DTiles || false;
+
+        window.loadParcel = async function (geoJsonStr, apiKey) {
+            console.log("loadParcel başladı");
+
+            try {
+                window.isSceneReady = false;
+
+                viewer = new Cesium.Viewer("cesiumContainer", {
+                    animation: false,
+                    timeline: false,
+                    navigationHelpButton: false,
+                    infoBox: false,
+                    selectionIndicator: false,
+                    baseLayerPicker: false,
+                    geocoder: false,
+                    homeButton: false,
+                    sceneModePicker: false,
+                    fullscreenButton: false,
+                    vrButton: false,
+                    shouldAnimate: true,
+                    requestRenderMode: false,
+                    baseLayer: false
+                });
+
+                viewer.scene.backgroundColor = Cesium.Color.BLACK;
+                viewer.scene.globe.show = true;
+                viewer.scene.globe.depthTestAgainstTerrain = false;
+                viewer.scene.screenSpaceCameraController.enableCollisionDetection = false;
+
+                await addFallbackImageryLayer();
+
+                if (window.enableGoogle3DTiles) {
+                    console.log("Premium3D modu: Google 3D Tiles açık.");
+                    await addGooglePhotorealistic3DTiles(apiKey);
+                } else {
+                    console.log("ParcelShorts modu: Google 3D Tiles kapalı.");
+                }
+
+                const geoJson = JSON.parse(geoJsonStr);
+
+                const dataSource = await Cesium.GeoJsonDataSource.load(geoJson, {
+                    clampToGround: false
+                });
+
+                await viewer.dataSources.add(dataSource);
+
+                const entities = dataSource.entities.values;
+
+                if (!entities || entities.length === 0) {
+                    throw new Error("GeoJSON içinde entity bulunamadı.");
+                }
+
+                const targetSelection = selectTargetParcelEntity(entities);
+
+                if (!targetSelection || !targetSelection.entity || !targetSelection.boundingSphere) {
+                    throw new Error("Hedef parsel polygon entity bulunamadı.");
+                }
+
+                targetParcelEntity = targetSelection.entity;
+                parcelBoundingSphere = targetSelection.boundingSphere;
+                parcelCenter = parcelBoundingSphere.center;
+
+                styleParcelEntities(entities, targetParcelEntity);
+
+                const r = parcelBoundingSphere.radius;
+
+                closeRange = Math.max(r * 6.0, 320);
+                midRange = Math.max(r * 9.0, 520);
+                farRange = Math.max(r * 13.0, 780);
+
+                console.log("Polygon aday sayısı:", targetSelection.candidateCount);
+                console.log("Hedef parsel radius:", r);
+                console.log("closeRange:", closeRange);
+                console.log("midRange:", midRange);
+                console.log("farRange:", farRange);
+                console.log("targetEntityName:", targetParcelEntity.name || "-");
+                console.log("totalRenderFrames:", getTotalFrames());
+                console.log("renderFps:", window.renderFps);
+                console.log("renderDurationSeconds:", window.renderDurationSeconds);
+                console.log("enableGoogle3DTiles:", window.enableGoogle3DTiles);
+
+                setCameraForFrame(1);
+
+                viewer.scene.requestRender();
+
+                await waitForInitialTiles(window.enableGoogle3DTiles ? 7000 : 5000);
+
+                window.isSceneReady = true;
+                console.log("Sahne hazır.");
+
+                return true;
+            } catch (error) {
+                console.error("loadParcel hata:", error);
+                window.isSceneReady = true;
+                return false;
+            }
+        };
+
+        async function addFallbackImageryLayer() {
+            try {
+                console.log("Uydu arazi zemini yükleniyor");
+
+                const imageryProvider = await Cesium.ArcGisMapServerImageryProvider.fromUrl(
+                    "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
+                );
+
+                if (imageryProvider.errorEvent) {
+                    imageryProvider.errorEvent.addEventListener(function (error) {
+                        console.error("Uydu imagery tile error:", error);
+                    });
+                }
+
+                viewer.imageryLayers.removeAll();
+                viewer.imageryLayers.addImageryProvider(imageryProvider);
+
+                console.log("Uydu arazi zemini eklendi");
+            } catch (imageryError) {
+                console.error("Uydu imagery load error:", imageryError);
+
+                try {
+                    console.log("Basit fallback zemin yükleniyor");
+
+                    const fallbackProvider = new Cesium.UrlTemplateImageryProvider({
+                        url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+                        maximumLevel: 19,
+                        credit: "Tiles © Esri"
+                    });
+
+                    viewer.imageryLayers.removeAll();
+                    viewer.imageryLayers.addImageryProvider(fallbackProvider);
+
+                    console.log("Basit fallback zemin eklendi");
+                } catch (fallbackError) {
+                    console.error("Fallback imagery load error:", fallbackError);
+                }
+            }
+        }
+
+        async function addGooglePhotorealistic3DTiles(apiKey) {
+            if (!apiKey || !apiKey.trim()) {
+                console.warn("Google 3D Tiles API key boş. 3D Tiles atlandı.");
+                return;
+            }
+
+            try {
+                console.log("Google Photorealistic 3D Tiles yükleniyor");
+
+                const tileset = await Cesium.createGooglePhotorealistic3DTileset({
+                    key: apiKey,
+                    onlyUsingWithGoogleGeocoder: true
+                });
+
+                viewer.scene.primitives.add(tileset);
+
+                console.log("Google Photorealistic 3D Tiles eklendi");
+            } catch (tileError) {
+                console.error("Google 3D Tiles load error:", tileError);
+            }
+        }
+
+        function getTotalFrames() {
+            return window.totalRenderFrames || 480;
+        }
+
+        function waitForInitialTiles(timeoutMs) {
+            return new Promise(function (resolve) {
+                setTimeout(resolve, timeoutMs);
+            });
+        }
+
+        function selectTargetParcelEntity(entities) {
+            const candidates = [];
+
+            for (let i = 0; i < entities.length; i++) {
+                const entity = entities[i];
+
+                if (!entity.polygon || !entity.polygon.hierarchy) {
+                    continue;
+                }
+
+                const boundingSphere = computeBoundingSphereFromPolygonEntity(entity);
+
+                if (!boundingSphere) {
+                    continue;
+                }
+
+                candidates.push({
+                    entity: entity,
+                    boundingSphere: boundingSphere,
+                    radius: boundingSphere.radius
+                });
+            }
+
+            if (candidates.length === 0) {
+                return null;
+            }
+
+            candidates.sort(function (a, b) {
+                return a.radius - b.radius;
+            });
+
+            const selected = candidates[0];
+
+            console.log("Polygon aday sayısı:", candidates.length);
+            console.log("Seçilen hedef parsel radius:", selected.radius);
+
+            return {
+                entity: selected.entity,
+                boundingSphere: selected.boundingSphere,
+                radius: selected.radius,
+                candidateCount: candidates.length
+            };
+        }
+
+        function styleParcelEntities(entities, selectedEntity) {
+            for (let i = 0; i < entities.length; i++) {
+                const entity = entities[i];
+
+                if (entity === selectedEntity && entity.polygon) {
+                    entity.show = true;
+
+                    entity.polygon.material = Cesium.Color.RED.withAlpha(0.30);
+                    entity.polygon.outline = true;
+                    entity.polygon.outlineColor = Cesium.Color.YELLOW;
+                    entity.polygon.height = 1;
+                    entity.polygon.extrudedHeight = 2;
+
+                    continue;
+                }
+
+                entity.show = false;
+            }
+        }
+
+        function computeBoundingSphereFromPolygonEntity(entity) {
+            const now = Cesium.JulianDate.now();
+            const positions = [];
+
+            if (!entity.polygon || !entity.polygon.hierarchy) {
+                return null;
+            }
+
+            const hierarchy = entity.polygon.hierarchy.getValue(now);
+
+            if (!hierarchy || !hierarchy.positions || hierarchy.positions.length === 0) {
+                return null;
+            }
+
+            for (let i = 0; i < hierarchy.positions.length; i++) {
+                positions.push(hierarchy.positions[i]);
+            }
+
+            if (positions.length === 0) {
+                return null;
+            }
+
+            return Cesium.BoundingSphere.fromPoints(positions);
+        }
+
+        function lerp(a, b, t) {
+            return a + (b - a) * t;
+        }
+
+        function easeInOut(t) {
+            t = clamp01(t);
+            return t * t * t * (t * (t * 6 - 15) + 10);
+        }
+
+        function clamp01(t) {
+            return Math.max(0, Math.min(1, t));
+        }
+
+        function lerpAngleDegrees(a, b, t) {
+            let diff = b - a;
+
+            while (diff < -180) {
+                diff += 360;
+            }
+
+            while (diff > 180) {
+                diff -= 360;
+            }
+
+            return a + diff * t;
+        }
+
+        function interpolateCameraKeyframes(progress, keyframes) {
+            if (progress <= keyframes[0].p) {
+                return keyframes[0];
+            }
+
+            if (progress >= keyframes[keyframes.length - 1].p) {
+                return keyframes[keyframes.length - 1];
+            }
+
+            for (let i = 0; i < keyframes.length - 1; i++) {
+                const from = keyframes[i];
+                const to = keyframes[i + 1];
+
+                if (progress >= from.p && progress <= to.p) {
+                    const localT = clamp01((progress - from.p) / (to.p - from.p));
+                    const t = easeInOut(localT);
+
+                    return {
+                        heading: lerpAngleDegrees(from.heading, to.heading, t),
+                        pitch: lerp(from.pitch, to.pitch, t),
+                        range: lerp(from.range, to.range, t)
+                    };
+                }
+            }
+
+            return keyframes[keyframes.length - 1];
+        }
+
+        function setCameraForFrame(frameIndex) {
+            if (!viewer || !parcelBoundingSphere || !parcelCenter) {
+                return;
+            }
+
+            const totalFrames = getTotalFrames();
+            const progress = clamp01(frameIndex / totalFrames);
+
+            const keyframes = [
+                {
+                    p: 0.00,
+                    heading: 0,
+                    pitch: -88,
+                    range: farRange * 1.00
+                },
+                {
+                    p: 0.20,
+                    heading: 10,
+                    pitch: -80,
+                    range: midRange * 1.05
+                },
+                {
+                    p: 0.40,
+                    heading: 37,
+                    pitch: -66,
+                    range: closeRange * 1.12
+                },
+                {
+                    p: 0.60,
+                    heading: 97,
+                    pitch: -48,
+                    range: closeRange * 1.42
+                },
+                {
+                    p: 0.80,
+                    heading: 190,
+                    pitch: -44,
+                    range: closeRange * 1.32
+                },
+                {
+                    p: 1.00,
+                    heading: 248,
+                    pitch: -86,
+                    range: farRange * 0.95
+                }
+            ];
+
+            const camera = interpolateCameraKeyframes(progress, keyframes);
+
+            viewer.camera.lookAt(
+                parcelCenter,
+                new Cesium.HeadingPitchRange(
+                    Cesium.Math.toRadians(camera.heading),
+                    Cesium.Math.toRadians(camera.pitch),
+                    camera.range
+                )
+            );
+
+            viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+            viewer.scene.requestRender();
+        }
+
+        window.renderFrame = function (frameIndex) {
+            try {
+                setCameraForFrame(frameIndex);
+            } catch (error) {
+                console.error("renderFrame hata:", error);
+            }
+        };
+    </script>
+</body>
+</html>

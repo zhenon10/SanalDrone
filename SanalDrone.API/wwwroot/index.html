@@ -61,16 +61,107 @@
             <label for="parsel">Parsel</label>
             <input id="parsel" name="parsel" required placeholder="Örn. 1" />
           </div>
-          <div class="field span-2">
+          <div class="field">
             <label for="render-mode">Video modu</label>
             <select id="render-mode" name="renderMode">
-              <option value="ParcelShorts" selected>Ekonomik Shorts — düşük maliyetli uydu görünüm</option>
-              <option value="Premium3D">Premium 3D — Google Photorealistic 3D Tiles</option>
+              <option value="ParcelShorts" selected>Ekonomik Shorts — uydu görünüm</option>
+              <option value="Premium3D">Premium 3D — Google 3D Tiles</option>
             </select>
-            <small class="hint">
-              Premium 3D modunda Google 3D Tiles istekleri ücretlendirilir. Ekonomik Shorts modunda Google 3D Tiles kullanılmaz.
-            </small>
+            <small class="hint">Premium 3D modunda Google 3D Tiles istekleri ücretlendirilir.</small>
           </div>
+
+          <div class="field">
+            <label for="drone-distance">Drone uzaklığı</label>
+            <select id="drone-distance" name="droneDistance">
+              <option value="cok_yakin">Çok Yakın — parsel detay odak</option>
+              <option value="yakin">Yakın — yakın çekim</option>
+              <option value="normal" selected>Normal — varsayılan</option>
+              <option value="uzak">Uzak — geniş mahalle görünümü</option>
+              <option value="cok_uzak">Çok Uzak — bölge görünümü</option>
+            </select>
+            <small class="hint">Kamera uzaklığını artırır veya azaltır; parsel boyutuna göre otomatik ölçeklenir.</small>
+          </div>
+
+          <div class="field">
+            <label for="camera-scenario">Kamera senaryosu</label>
+            <select id="camera-scenario" name="cameraScenario">
+              <option value="default" selected>Varsayılan — yaklaş, dolaş, uzaklaş</option>
+              <option value="orbital">Orbital — 360° yatay tur</option>
+              <option value="approach">Yaklaşma — uzaktan parsele iniş</option>
+              <option value="topdown">Kuşbakışı — düz yukarıdan dönerek</option>
+              <option value="cinematic">Sinematik — alçak açı dramatik süpürme</option>
+              <option value="spiral">Sarmal — yüksekten spiral iniş</option>
+              <option value="reveal">Reveal — alçaktan yükselerek açığa çıkar</option>
+              <option value="flyover">Flyover — parselin üzerinden geçiş</option>
+              <option value="perimeter">Çevre — sınırda düşük açı turu</option>
+            </select>
+            <small class="hint">Kamera hareketi stilini belirler.</small>
+          </div>
+
+          <div class="field">
+            <label for="duration-seconds">Video süresi</label>
+            <select id="duration-seconds" name="durationSeconds">
+              <option value="10">10 saniye — kısa reels</option>
+              <option value="15">15 saniye</option>
+              <option value="20" selected>20 saniye — standart</option>
+              <option value="30">30 saniye</option>
+              <option value="45">45 saniye</option>
+              <option value="60">60 saniye — 1 dakika</option>
+            </select>
+            <small class="hint" id="duration-hint">20 saniyelik video için ideal seslendirme yaklaşık 35–45 kelimedir.</small>
+          </div>
+          <div class="field span-2 section-label">
+            <span>Logo <em>(isteğe bağlı)</em></span>
+          </div>
+
+          <div class="field">
+            <label>Logo dosyası</label>
+            <div class="logo-input-wrap">
+              <label for="logo-input" class="logo-pick-btn ghost" id="logo-pick-label">Dosya seç…</label>
+              <input type="file" id="logo-input" accept="image/png,image/jpeg,image/webp" hidden />
+              <span id="logo-filename" class="logo-filename">Seçilmedi</span>
+              <button type="button" class="ghost" id="logo-clear-btn" hidden>✕</button>
+            </div>
+            <small class="hint">PNG önerilir (saydam arka plan). Max ~1 MB. Önizlemede sürükleyerek konumlandırılabilir.</small>
+          </div>
+
+          <div class="field">
+            <label for="logo-size">Logo boyutu</label>
+            <select id="logo-size">
+              <option value="small">Küçük — 120 px</option>
+              <option value="medium" selected>Orta — 200 px</option>
+              <option value="large">Büyük — 300 px</option>
+            </select>
+          </div>
+
+          <div class="field span-2 section-label">
+            <span>Video yazıları <em>(isteğe bağlı — boş bırakılırsa otomatik oluşturulur)</em></span>
+          </div>
+
+          <div class="field span-2">
+            <label for="video-title">Üst başlık</label>
+            <input id="video-title" name="videoTitle" maxlength="50" placeholder="Örn. SATILIK PARSEL" />
+            <small class="hint">Boş bırakılırsa "SATILIK PARSEL" kullanılır.</small>
+          </div>
+
+          <div class="field">
+            <label for="video-ada-parsel">Ada / parsel satırı</label>
+            <input id="video-ada-parsel" name="videoAdaParsel" maxlength="50" placeholder="Örn. ADA 247 / PARSEL 1" />
+            <small class="hint">Boş bırakılırsa ada/parsel numarasından oluşturulur.</small>
+          </div>
+
+          <div class="field">
+            <label for="video-location">📍 Konum satırı</label>
+            <input id="video-location" name="videoLocation" maxlength="60" placeholder="Örn. BALIKESİR / İVRİNDİ / ÇUKUROBA" />
+            <small class="hint">Boş bırakılırsa il / ilçe / mahalle seçiminden oluşturulur.</small>
+          </div>
+
+          <div class="field span-2">
+            <label for="video-tags">Özellik etiketleri</label>
+            <input id="video-tags" name="videoTags" maxlength="120" placeholder="Örn. Sahil 3 km, Yola Cepheli, İmarlı, 500 m²" />
+            <small class="hint">Virgülle ayırın, en fazla 4 etiket gösterilir. Videonun sol panelinde renkli pill olarak görünür.</small>
+          </div>
+
           <div class="field span-2">
             <label for="voiceover-text">Seslendirme metni</label>
             <textarea
@@ -99,6 +190,15 @@
             <button class="ghost" type="button" id="sample-text-btn">Örnek seslendirme ekle</button>
           </div>
 
+          <div class="field span-2">
+            <label for="output-folder">Çıktı klasörü</label>
+            <div class="input-row">
+              <input id="output-folder" name="outputFolder" placeholder="Örn. C:\Users\Pc\Desktop\Videolar" />
+              <button class="ghost" type="button" id="browse-btn">Göz at…</button>
+            </div>
+            <small class="hint">Boş bırakılırsa sistem temp klasörüne kaydedilir. Klasör yoksa otomatik oluşturulur.</small>
+          </div>
+
           <div class="span-2 actions">
             <button class="primary" type="submit" id="submit-btn">Videoyu üret</button>
             <button class="ghost" type="button" id="reset-btn">Temizle</button>
@@ -115,6 +215,28 @@
       <section class="card panel" id="result-panel">
         <h2>Sonuç</h2>
         <p class="sub">Başarılı yanıtta <code>finalVideo</code> yolu üretilen MP4 dosyasını gösterir (MVP: yerel disk).</p>
+
+        <div class="preview-editor">
+          <div class="content-toolbar">
+            <span class="toolbar-title">İçerik Ekle</span>
+            <button type="button" class="tool-item" draggable="true" data-tool="title">Başlık</button>
+            <button type="button" class="tool-item" draggable="true" data-tool="ada-parsel">Ada / Parsel</button>
+            <button type="button" class="tool-item" draggable="true" data-tool="location">Konum</button>
+            <button type="button" class="tool-item" draggable="true" data-tool="tag">Özellik Etiketi</button>
+            <button type="button" class="tool-item" draggable="true" data-tool="logo">Logo</button>
+            <button type="button" class="tool-item" draggable="true" data-tool="cta">CTA / İletişim</button>
+            <button type="button" class="tool-item" draggable="true" data-tool="freetext">Boş Metin</button>
+          </div>
+          <div class="preview-wrap">
+            <span class="preview-label">Önizleme — sürükle &amp; bırak · seç · Del ile sil</span>
+            <canvas id="preview-canvas" width="540" height="960"></canvas>
+            <div class="preview-controls">
+              <span class="preview-drag-hint">Toolbar'dan canvas'a sürükle · öğeyi taşı</span>
+              <button type="button" id="reset-positions-btn" class="ghost tiny">Konumları sıfırla</button>
+            </div>
+          </div>
+        </div>
+
         <div class="status">
           <span class="spinner" aria-hidden="true"></span>
           <span id="status-line">Hazır.</span>

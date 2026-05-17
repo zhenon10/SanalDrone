@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SanalDrone.API.Models;
 using SanalDrone.API.Services;
+using System.Linq;
 
 namespace SanalDrone.API.Controllers
 {
@@ -61,10 +62,43 @@ namespace SanalDrone.API.Controllers
                     request.Parsel
                 );
 
+                string overlayTitle = !string.IsNullOrWhiteSpace(request.VideoTitle)
+                    ? request.VideoTitle.Trim()
+                    : "SATILIK PARSEL";
+
+                string overlayPlot = !string.IsNullOrWhiteSpace(request.VideoAdaParsel)
+                    ? request.VideoAdaParsel.Trim()
+                    : $"ADA {request.Ada} / PARSEL {request.Parsel}";
+
+                string overlayLocation = !string.IsNullOrWhiteSpace(request.VideoLocation)
+                    ? request.VideoLocation.Trim()
+                    : $"{SafeTrim(request.Il)} / {SafeTrim(request.Ilce)} / {SafeTrim(request.Mahalle)}";
+
+                string[] overlayTags = string.IsNullOrWhiteSpace(request.VideoTags)
+                    ? Array.Empty<string>()
+                    : request.VideoTags
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Take(4)
+                        .ToArray();
+
                 string framesDir = await _render.RecordMapFramesAsync(
                     geoJson,
                     workDir,
-                    renderMode
+                    renderMode,
+                    request.DroneDistance,
+                    request.CameraScenario,
+                    request.DurationSeconds,
+                    overlayTitle,
+                    overlayPlot,
+                    overlayLocation,
+                    overlayTags,
+                    request.BadgeOffsetX, request.BadgeOffsetY,
+                    request.TagsOffsetX,  request.TagsOffsetY,
+                    request.CardOffsetX,  request.CardOffsetY,
+                    request.LogoDataUrl,
+                    request.LogoX,
+                    request.LogoY,
+                    request.LogoWidth
                 );
 
                 string rawVideoPath = Path.Combine(workDir, "raw_video.mp4");
@@ -117,11 +151,29 @@ namespace SanalDrone.API.Controllers
                     request.Ilce,
                     request.Mahalle,
                     request.Ada,
-                    request.Parsel
+                    request.Parsel,
+                    request.VideoTitle,
+                    request.VideoAdaParsel,
+                    request.VideoLocation
                 );
 
                 Console.WriteLine("[VIDEO JOB] Completed");
                 Console.WriteLine("[VIDEO JOB] FinalVideo: " + finalVideoPath);
+
+                string deliveredPath = finalVideoPath;
+
+                if (!string.IsNullOrWhiteSpace(request.OutputFolder))
+                {
+                    Directory.CreateDirectory(request.OutputFolder);
+
+                    string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                    string fileName = $"drone_{request.Ada}_{request.Parsel}_{stamp}.mp4";
+                    deliveredPath = Path.Combine(request.OutputFolder, fileName);
+
+                    System.IO.File.Copy(finalVideoPath, deliveredPath, overwrite: true);
+
+                    Console.WriteLine("[VIDEO JOB] Çıktı klasörüne kopyalandı: " + deliveredPath);
+                }
 
                 return Ok(new
                 {
@@ -130,7 +182,7 @@ namespace SanalDrone.API.Controllers
                     RawVideo = rawVideoPath,
                     Voiceover = audioPath,
                     VoiceoverExists = !string.IsNullOrWhiteSpace(audioPath) && System.IO.File.Exists(audioPath),
-                    FinalVideo = finalVideoPath,
+                    FinalVideo = deliveredPath,
                     RenderMode = renderMode
                 });
             }
@@ -147,6 +199,9 @@ namespace SanalDrone.API.Controllers
                 });
             }
         }
+
+        private static string SafeTrim(string? val) =>
+            string.IsNullOrWhiteSpace(val) ? "-" : val.Trim();
 
         private static string NormalizeRenderMode(string? renderMode)
         {

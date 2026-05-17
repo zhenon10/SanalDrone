@@ -183,6 +183,35 @@ a:hover {
   color: rgba(139, 155, 176, 0.55);
 }
 
+.field .hint {
+  font-size: 0.75rem;
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0 0.25rem;
+  border-top: 1px solid var(--stroke);
+  margin-top: 0.25rem;
+}
+.section-label span {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.section-label em {
+  font-style: normal;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 0.65;
+}
+
 .span-2 {
   grid-column: 1 / -1;
 }
@@ -322,6 +351,81 @@ pre.out {
   background: rgba(255, 107, 138, 0.85);
 }
 
+.logo-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.logo-pick-btn {
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.logo-filename {
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.input-row input {
+  flex: 1;
+  min-width: 0;
+}
+.input-row .ghost {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.preview-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+}
+.preview-drag-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+button.tiny {
+  font-size: 11px;
+  padding: 3px 10px;
+}
+
+.preview-wrap {
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.preview-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+#preview-canvas {
+  width: 210px;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--stroke);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  display: block;
+}
+
 .footer {
   margin-top: auto;
   padding-top: 0.5rem;
@@ -331,4 +435,61 @@ pre.out {
   flex-wrap: wrap;
   gap: 0.75rem;
   justify-content: space-between;
+}
+
+/* ── İçerik toolbar ─────────────────────────────────────────────────────── */
+.preview-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.content-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0.5rem 0.6rem;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+}
+
+.toolbar-title {
+  width: 100%;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 0.05rem;
+}
+
+.tool-item {
+  appearance: none;
+  border: 1px solid var(--stroke);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.26rem 0.62rem;
+  font: inherit;
+  font-size: 0.77rem;
+  cursor: grab;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+  user-select: none;
+  white-space: nowrap;
+}
+.tool-item:hover:not(:disabled) {
+  background: rgba(61, 214, 198, 0.12);
+  color: var(--accent);
+  border-color: rgba(61, 214, 198, 0.3);
+}
+.tool-item:active:not(:disabled) {
+  cursor: grabbing;
+  opacity: 0.7;
+}
+.tool-item:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }

@@ -12,9 +12,596 @@
   const mahalleSelect = document.getElementById("mahalle-select");
 
   const renderModeSelect = document.getElementById("render-mode");
+  const droneDistanceSelect = document.getElementById("drone-distance");
+  const cameraScenarioSelect = document.getElementById("camera-scenario");
+  const durationSelect = document.getElementById("duration-seconds");
+  const durationHint = document.getElementById("duration-hint");
   const voiceoverText = document.getElementById("voiceover-text");
   const voiceSelect = document.getElementById("voice-select");
   const sampleTextBtn = document.getElementById("sample-text-btn");
+  const videoTitle = document.getElementById("video-title");
+  const videoAdaParsel = document.getElementById("video-ada-parsel");
+  const videoLocation = document.getElementById("video-location");
+  const videoTags = document.getElementById("video-tags");
+  const outputFolder  = document.getElementById("output-folder");
+  const browseBtn     = document.getElementById("browse-btn");
+  const logoInput     = document.getElementById("logo-input");
+  const logoPickLabel = document.getElementById("logo-pick-label");
+  const logoClearBtn  = document.getElementById("logo-clear-btn");
+  const logoFilename  = document.getElementById("logo-filename");
+  const logoSizeSelect = document.getElementById("logo-size");
+
+  const previewCanvas = document.getElementById("preview-canvas");
+  const previewCtx = previewCanvas ? previewCanvas.getContext("2d") : null;
+
+  // ── Preview canvas ──────────────────────────────────────────────────────────
+  const PW = 540;   // canvas internal width  (= 1080 / 2)
+  const PH = 960;   // canvas internal height (= 1920 / 2)
+  const PS = 0.5;   // scale from 1080×1920 space
+
+  // Sürükleme state'i
+  let overlayOffsets  = { badge: {x:0,y:0}, tags: {x:0,y:0}, card: {x:0,y:0} };
+  let overlayHitBoxes = {};
+  let dragState       = null;   // { key, startMouse, startOffset }
+  let hoverTarget     = null;
+
+  // Logo state
+  let logoDataUrl = null;
+  let logoImg     = null;
+  const LOGO_CANVAS_SIZES = { small: 60, medium: 100, large: 150 };
+  const LOGO_DEFAULT_POS  = { x: PW - 100 - 26, y: 30 };  // top-right varsayılan
+  let logoAbsPos = { ...LOGO_DEFAULT_POS };
+
+  // Toolbar / previewElements state
+  let previewElements   = [];
+  let selectedElementId = null;
+  let previewDragState  = null;
+  let nextElementId     = 1;
+
+  function previewClearShadow(ctx) {
+    ctx.shadowColor = "transparent";
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.shadowBlur = 0;
+  }
+
+  function previewDrawBackground(ctx) {
+    const g = ctx.createLinearGradient(0, 0, PW, PH);
+    g.addColorStop(0.00, "#2d3a28");
+    g.addColorStop(0.35, "#1e2c1a");
+    g.addColorStop(0.70, "#182218");
+    g.addColorStop(1.00, "#0f1a0f");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, PW, PH);
+
+    const fields = [
+      { x: 160, y: 380, rx: 140, ry: 80,  r: 0.3,  a: 0.20 },
+      { x: 380, y: 620, rx: 110, ry: 65,  r: -0.2, a: 0.15 },
+      { x: 90,  y: 700, rx: 160, ry: 90,  r: 0.5,  a: 0.12 },
+      { x: 420, y: 350, rx: 90,  ry: 120, r: 0.8,  a: 0.18 },
+    ];
+    for (const f of fields) {
+      ctx.fillStyle = `rgba(110,130,80,${f.a})`;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y, f.rx, f.ry, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(190,170,130,0.25)";
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(0, 590); ctx.lineTo(PW, 548); ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(130, 0); ctx.lineTo(190, PH); ctx.stroke();
+    ctx.restore();
+
+    // Parsel vurgulama
+    ctx.fillStyle = "rgba(255,50,50,0.28)";
+    ctx.strokeStyle = "rgba(255,215,0,0.75)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.rect(210, 430, 120, 85);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function getPreviewValues() {
+    const title = (videoTitle?.value?.trim() || "SATILIK PARSEL");
+
+    const ada = document.getElementById("ada")?.value?.trim() || "";
+    const parsel = document.getElementById("parsel")?.value?.trim() || "";
+    const defaultPlot = ada && parsel ? `ADA ${ada} / PARSEL ${parsel}` : "ADA — / PARSEL —";
+    const plotLine = (videoAdaParsel?.value?.trim() || defaultPlot);
+
+    const ilText  = getSelectedText(ilSelect);
+    const ilceText = getSelectedText(ilceSelect);
+    const mahalleText = getSelectedText(mahalleSelect);
+    const defaultLoc = [ilText, ilceText, mahalleText].filter(Boolean).join(" / ") || "— / — / —";
+    const locRaw = (videoLocation?.value?.trim() || defaultLoc);
+    const locationLine = "📍 " + locRaw;
+
+    const tagsRaw = videoTags?.value?.trim() || "";
+    const tags = tagsRaw
+      ? tagsRaw.split(",").map(t => t.trim()).filter(Boolean).slice(0, 4)
+      : [];
+
+    return { title, plotLine, locationLine, locRaw, tags };
+  }
+
+  function previewRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+  }
+
+  function drawHighlight(ctx, x, y, w, h, r) {
+    ctx.strokeStyle = "rgba(61,214,198,0.90)";
+    ctx.lineWidth = 2;
+    previewRoundRect(ctx, x - 4, y - 4, w + 8, h + 8, r + 4);
+    ctx.stroke();
+  }
+
+  function renderPreview() {
+    if (!previewCtx) return;
+    const ctx = previewCtx;
+    const { title, plotLine, locationLine, locRaw, tags } = getPreviewValues();
+    const off    = overlayOffsets;
+    const active = dragState ? dragState.key : hoverTarget;
+
+    previewDrawBackground(ctx);
+
+    // ── Konum rozeti (üst orta) ──
+    const badgeFontSz = Math.round(36 * PS);
+    ctx.font = `700 ${badgeFontSz}px Arial, sans-serif`;
+    const badgeLabel = "📍  " + locRaw;
+    const badgeTxtW  = ctx.measureText(badgeLabel).width;
+    const bPadH = Math.round(44 * PS);
+    const bPadV = Math.round(18 * PS);
+    const bW = badgeTxtW + bPadH * 2;
+    const bH = badgeFontSz + bPadV * 2;
+    const bX = (PW - bW) / 2 + off.badge.x;
+    const bY = Math.round(60 * PS) + off.badge.y;
+
+    ctx.fillStyle = "rgba(255,255,255,0.93)";
+    previewRoundRect(ctx, bX, bY, bW, bH, bH / 2);
+    ctx.fill();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#111827";
+    previewClearShadow(ctx);
+    ctx.fillText(badgeLabel, bX + bPadH, bY + bH / 2);
+
+    overlayHitBoxes.badge = { x: bX, y: bY, w: bW, h: bH };
+    if (active === "badge") drawHighlight(ctx, bX, bY, bW, bH, bH / 2);
+
+    // ── Özellik etiketleri (sol dikey) ──
+    if (tags.length > 0) {
+      const tagFontSz = Math.round(32 * PS);
+      const tPadH    = Math.round(40 * PS);
+      const tPadV    = Math.round(18 * PS);
+      const tH       = tagFontSz + tPadV * 2;
+      const tGap     = Math.round(22 * PS);
+      const tX       = Math.round(52 * PS) + off.tags.x;
+      const tagColors = [
+        "rgba(124,58,237,0.90)", "rgba(219,39,119,0.90)",
+        "rgba(234,88,12,0.90)",  "rgba(5,150,105,0.90)",
+      ];
+      ctx.font = `600 ${tagFontSz}px Arial, sans-serif`;
+      const totalH   = tags.length * tH + (tags.length - 1) * tGap;
+      const tagsTopY = (PH - totalH) / 2 + off.tags.y;
+      let tY = tagsTopY;
+      let maxTW = 0;
+
+      for (let i = 0; i < tags.length; i++) {
+        const tW = ctx.measureText(tags[i]).width + tPadH * 2;
+        if (tW > maxTW) maxTW = tW;
+        ctx.fillStyle = tagColors[i % 4];
+        previewRoundRect(ctx, tX, tY, tW, tH, tH / 2);
+        ctx.fill();
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "white";
+        ctx.fillText(tags[i], tX + tPadH, tY + tH / 2);
+        tY += tH + tGap;
+      }
+
+      overlayHitBoxes.tags = { x: tX, y: tagsTopY, w: maxTW, h: totalH };
+      if (active === "tags") drawHighlight(ctx, tX, tagsTopY, maxTW, totalH, tH / 2);
+    } else {
+      delete overlayHitBoxes.tags;
+    }
+
+    // ── Alt kart ──
+    const cPadH   = Math.round(52 * PS);
+    const cPadB   = Math.round(64 * PS);
+    const cIPadH  = Math.round(48 * PS);
+    const cIPadV  = Math.round(38 * PS);
+    const lineH   = Math.round(4 * PS);
+    const lineBot = Math.round(26 * PS);
+    const itemGap = Math.round(14 * PS);
+    const tSzTitle = Math.round(56 * PS);
+    const tSzPlot  = Math.round(46 * PS);
+    const tSzLoc   = Math.round(32 * PS);
+
+    const contentH = lineH + lineBot + tSzTitle * 1.15 + itemGap + tSzPlot * 1.15 + itemGap + tSzLoc * 1.3;
+    const cH = contentH + cIPadV * 2;
+    const cW = PW - cPadH * 2;
+    const cX = cPadH + off.card.x;
+    const cY = PH - cPadB - cH + off.card.y;
+
+    ctx.fillStyle = "rgba(7,11,20,0.74)";
+    previewRoundRect(ctx, cX, cY, cW, cH, Math.round(26 * PS));
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,215,0,0.22)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const lineGrad = ctx.createLinearGradient(cX + cIPadH, 0, cX + cW - cIPadH, 0);
+    lineGrad.addColorStop(0, "#FFD700");
+    lineGrad.addColorStop(1, "#FF8C00");
+    ctx.fillStyle = lineGrad;
+    ctx.fillRect(cX + cIPadH, cY + cIPadV, cW - cIPadH * 2, lineH);
+
+    let ty = cY + cIPadV + lineH + lineBot;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+
+    ctx.font = `700 ${tSzTitle}px Arial, sans-serif`;
+    ctx.fillStyle = "white";
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 4;
+    ctx.fillText(title, cX + cIPadH, ty, cW - cIPadH * 2);
+    ty += Math.round(tSzTitle * 1.15) + itemGap;
+
+    ctx.font = `600 ${tSzPlot}px Arial, sans-serif`;
+    ctx.fillStyle = "#FFD700";
+    ctx.shadowBlur = 3;
+    ctx.fillText(plotLine, cX + cIPadH, ty, cW - cIPadH * 2);
+    ty += Math.round(tSzPlot * 1.15) + itemGap;
+
+    ctx.font = `${tSzLoc}px Arial, sans-serif`;
+    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.shadowBlur = 2;
+    ctx.fillText(locationLine, cX + cIPadH, ty, cW - cIPadH * 2);
+    previewClearShadow(ctx);
+
+    overlayHitBoxes.card = { x: cX, y: cY, w: cW, h: cH };
+    if (active === "card") drawHighlight(ctx, cX, cY, cW, cH, Math.round(26 * PS));
+
+    // ── Logo ──
+    if (logoImg) {
+      const lW = LOGO_CANVAS_SIZES[logoSizeSelect?.value || "medium"];
+      const lH = Math.round(lW * (logoImg.naturalHeight / logoImg.naturalWidth));
+      ctx.globalAlpha = 1;
+      ctx.drawImage(logoImg, logoAbsPos.x, logoAbsPos.y, lW, lH);
+      overlayHitBoxes.logo = { x: logoAbsPos.x, y: logoAbsPos.y, w: lW, h: lH };
+      if (active === "logo") drawHighlight(ctx, logoAbsPos.x, logoAbsPos.y, lW, lH, 8);
+    } else {
+      delete overlayHitBoxes.logo;
+    }
+
+    // ── Toolbar'dan eklenen öğeler ──
+    drawPreviewElements(ctx);
+  }
+
+  // ── Canvas sürükleme ────────────────────────────────────────────────────────
+  function getCanvasCoords(e) {
+    const rect = previewCanvas.getBoundingClientRect();
+    return {
+      cx: (e.clientX - rect.left) * (PW / rect.width),
+      cy: (e.clientY - rect.top)  * (PH / rect.height),
+    };
+  }
+
+  function hitTest(cx, cy) {
+    for (const [key, box] of Object.entries(overlayHitBoxes)) {
+      if (box && cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h)
+        return key;
+    }
+    return null;
+  }
+
+  // ── Toolbar öğeleri (previewElements) ──────────────────────────────────────
+
+  const ELEMENT_DEFAULTS = {
+    'title':      { label: 'Başlık',          width: 420, height: 70,  fontSize: 28, fontWeight: '700', color: '#ffffff',               background: 'rgba(0,0,0,0.55)' },
+    'ada-parsel': { label: 'Ada/Parsel',       width: 380, height: 60,  fontSize: 23, fontWeight: '600', color: '#FFD700',               background: 'rgba(0,0,0,0.55)' },
+    'location':   { label: 'Konum',            width: 380, height: 50,  fontSize: 18, fontWeight: '400', color: 'rgba(255,255,255,0.85)', background: 'rgba(0,0,0,0.45)' },
+    'tag':        { label: 'Özellik Etiketi',  width: 180, height: 44,  fontSize: 16, fontWeight: '600', color: 'white',                 background: 'rgba(124,58,237,0.90)' },
+    'logo':       { label: 'Logo',             width: 200, height: 200 },
+    'cta':        { label: 'CTA/İletişim',     width: 440, height: 54,  fontSize: 18, fontWeight: '600', color: 'white',                 background: 'rgba(61,214,198,0.85)' },
+    'freetext':   { label: 'Boş Metin',        width: 300, height: 50,  fontSize: 20, fontWeight: '400', color: 'white',                 background: 'rgba(0,0,0,0.50)' },
+  };
+
+  function getDefaultText(type) {
+    switch (type) {
+      case 'title': return videoTitle?.value?.trim() || 'SATILIK PARSEL';
+      case 'ada-parsel': {
+        const a = document.getElementById('ada')?.value?.trim() || '';
+        const p = document.getElementById('parsel')?.value?.trim() || '';
+        return a && p ? `ADA ${a} / PARSEL ${p}` : 'ADA — / PARSEL —';
+      }
+      case 'location': {
+        const raw = videoLocation?.value?.trim() ||
+          [getSelectedText(ilSelect), getSelectedText(ilceSelect), getSelectedText(mahalleSelect)]
+            .filter(Boolean).join(' / ') || '—';
+        return '📍 ' + raw;
+      }
+      case 'tag':      return 'Yeni Etiket';
+      case 'cta':      return '📞 Bilgi için ara';
+      case 'freetext': return 'Metin yazın…';
+      default:         return type;
+    }
+  }
+
+  function createElement(type, videoX, videoY) {
+    const def = ELEMENT_DEFAULTS[type] || { label: type, width: 200, height: 50, fontSize: 20, fontWeight: '400', color: 'white', background: 'rgba(0,0,0,0.5)' };
+    const id  = 'el_' + (nextElementId++);
+    if (type === 'logo') {
+      return { id, type: 'logo', label: def.label, x: videoX, y: videoY, width: def.width, height: def.height, visible: true };
+    }
+    return {
+      id, type: 'text', label: def.label,
+      text: getDefaultText(type),
+      x: videoX, y: videoY,
+      width: def.width, height: def.height,
+      fontSize: def.fontSize, fontWeight: def.fontWeight,
+      color: def.color, background: def.background,
+      visible: true,
+    };
+  }
+
+  function resetPreviewElements() {
+    previewElements   = [];
+    selectedElementId = null;
+    previewDragState  = null;
+  }
+
+  function drawPreviewElements(ctx) {
+    for (const el of previewElements) {
+      if (!el.visible) continue;
+      const x = el.x * PS, y = el.y * PS;
+      const w = el.width * PS, h = el.height * PS;
+      const r = Math.max(6 * PS, 4);
+      ctx.save();
+      if (el.type === 'text') {
+        const fs  = (el.fontSize || 20) * PS;
+        const pad = 8 * PS;
+        ctx.fillStyle = el.background || 'rgba(0,0,0,0.55)';
+        previewRoundRect(ctx, x, y, w, h, r);
+        ctx.fill();
+        ctx.font         = `${el.fontWeight || '400'} ${fs}px Arial, sans-serif`;
+        ctx.fillStyle    = el.color || 'white';
+        ctx.textAlign    = 'left';
+        ctx.textBaseline = 'middle';
+        previewClearShadow(ctx);
+        ctx.fillText(el.text || '', x + pad, y + h / 2, w - pad * 2);
+      } else if (el.type === 'logo') {
+        if (logoImg) {
+          ctx.drawImage(logoImg, x, y, w, h);
+        } else {
+          ctx.fillStyle   = 'rgba(255,255,255,0.10)';
+          previewRoundRect(ctx, x, y, w, h, r);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+          ctx.lineWidth   = 1;
+          ctx.stroke();
+          ctx.font         = `${12 * PS}px Arial, sans-serif`;
+          ctx.fillStyle    = 'rgba(255,255,255,0.45)';
+          ctx.textAlign    = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('LOGO', x + w / 2, y + h / 2);
+        }
+      }
+      if (el.id === selectedElementId) drawHighlight(ctx, x, y, w, h, r);
+      ctx.restore();
+    }
+  }
+
+  // ── Canvas olayları: overlay sürükleme + toolbar drop ─────────────────────
+
+  if (previewCanvas) {
+    previewCanvas.style.userSelect = "none";
+
+    // Toolbar tool-item dragstart
+    document.querySelectorAll('.tool-item').forEach(function(btn) {
+      btn.addEventListener('dragstart', function(e) {
+        e.dataTransfer.setData('text/plain', btn.dataset.tool);
+        e.dataTransfer.effectAllowed = 'copy';
+      });
+    });
+
+    // Canvas dragover / drop
+    previewCanvas.addEventListener('dragover', function(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    });
+
+    previewCanvas.addEventListener('drop', function(e) {
+      e.preventDefault();
+      const tool = e.dataTransfer.getData('text/plain');
+      if (!tool) return;
+      const { cx, cy } = getCanvasCoords(e);
+      const el = createElement(tool, Math.round(cx / PS), Math.round(cy / PS));
+      previewElements.push(el);
+      selectedElementId = el.id;
+      renderPreview();
+    });
+
+    previewCanvas.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const { cx, cy } = getCanvasCoords(e);
+
+      // previewElements üzerinde hit testi (son eklenen öğe önce)
+      let hitEl = null;
+      for (let i = previewElements.length - 1; i >= 0; i--) {
+        const el = previewElements[i];
+        if (!el.visible) continue;
+        const ex = el.x * PS, ey = el.y * PS;
+        const ew = el.width * PS, eh = el.height * PS;
+        if (cx >= ex && cx <= ex + ew && cy >= ey && cy <= ey + eh) { hitEl = el; break; }
+      }
+
+      if (hitEl) {
+        selectedElementId = hitEl.id;
+        previewDragState  = { id: hitEl.id, startMouse: { x: cx, y: cy }, startPos: { x: hitEl.x, y: hitEl.y } };
+        previewCanvas.style.cursor = "grabbing";
+        renderPreview();
+        return;
+      }
+
+      // Seçimi kaldır, mevcut overlay hitbox sistemine düş
+      const wasSelected = !!selectedElementId;
+      selectedElementId = null;
+
+      const hit = hitTest(cx, cy);
+      if (hit) {
+        const startOffset = hit === "logo"
+          ? { ...logoAbsPos }
+          : { ...overlayOffsets[hit] };
+        dragState = { key: hit, startMouse: { x: cx, y: cy }, startOffset };
+        previewCanvas.style.cursor = "grabbing";
+      }
+      if (wasSelected || hit) renderPreview();
+    });
+
+    previewCanvas.addEventListener("mousemove", (e) => {
+      const { cx, cy } = getCanvasCoords(e);
+
+      if (previewDragState) {
+        const dx = (cx - previewDragState.startMouse.x) / PS;
+        const dy = (cy - previewDragState.startMouse.y) / PS;
+        const el = previewElements.find(el => el.id === previewDragState.id);
+        if (el) { el.x = Math.round(previewDragState.startPos.x + dx); el.y = Math.round(previewDragState.startPos.y + dy); }
+        renderPreview();
+        return;
+      }
+
+      if (dragState) {
+        const dx = cx - dragState.startMouse.x;
+        const dy = cy - dragState.startMouse.y;
+        if (dragState.key === "logo") {
+          logoAbsPos = { x: dragState.startOffset.x + dx, y: dragState.startOffset.y + dy };
+        } else {
+          overlayOffsets[dragState.key] = { x: dragState.startOffset.x + dx, y: dragState.startOffset.y + dy };
+        }
+        renderPreview();
+        return;
+      }
+
+      // Hover tespiti
+      let inEl = false;
+      for (let i = previewElements.length - 1; i >= 0; i--) {
+        const el = previewElements[i];
+        if (!el.visible) continue;
+        if (cx >= el.x * PS && cx <= (el.x + el.width) * PS &&
+            cy >= el.y * PS && cy <= (el.y + el.height) * PS) { inEl = true; break; }
+      }
+      if (inEl) {
+        previewCanvas.style.cursor = "grab";
+      } else {
+        const prev = hoverTarget;
+        hoverTarget = hitTest(cx, cy);
+        previewCanvas.style.cursor = hoverTarget ? "grab" : "default";
+        if (hoverTarget !== prev) renderPreview();
+      }
+    });
+
+    previewCanvas.addEventListener("mouseup", () => {
+      previewDragState = null;
+      dragState = null;
+      previewCanvas.style.cursor = hoverTarget ? "grab" : "default";
+    });
+
+    previewCanvas.addEventListener("mouseleave", () => {
+      previewDragState = null;
+      if (dragState) dragState = null;
+      hoverTarget = null;
+      previewCanvas.style.cursor = "default";
+      renderPreview();
+    });
+  }
+
+  const resetPositionsBtn = document.getElementById("reset-positions-btn");
+  if (resetPositionsBtn) {
+    resetPositionsBtn.addEventListener("click", () => {
+      overlayOffsets  = { badge: {x:0,y:0}, tags: {x:0,y:0}, card: {x:0,y:0} };
+      logoAbsPos = { ...LOGO_DEFAULT_POS };
+      overlayHitBoxes = {};
+      dragState = null;
+      hoverTarget = null;
+      resetPreviewElements();
+      renderPreview();
+    });
+  }
+
+  // Klavye: Delete / Backspace ile seçili previewElement sil
+  document.addEventListener('keydown', function(e) {
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    if (!selectedElementId) return;
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const idx = previewElements.findIndex(el => el.id === selectedElementId);
+    if (idx !== -1) { previewElements.splice(idx, 1); selectedElementId = null; renderPreview(); }
+  });
+
+  // ── Logo dosya seçimi ──────────────────────────────────────────────────────
+  function clearLogo() {
+    logoDataUrl = null;
+    logoImg     = null;
+    if (logoInput)     logoInput.value = "";
+    if (logoClearBtn)  logoClearBtn.hidden = true;
+    if (logoFilename)  logoFilename.textContent = "Seçilmedi";
+    delete overlayHitBoxes.logo;
+    renderPreview();
+  }
+
+  if (logoInput) {
+    logoInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          logoDataUrl = ev.target.result;
+          logoImg     = img;
+          if (logoClearBtn)  logoClearBtn.hidden = false;
+          if (logoFilename)  logoFilename.textContent = file.name;
+          renderPreview();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  if (logoClearBtn)  logoClearBtn.addEventListener("click", clearLogo);
+  if (logoSizeSelect) logoSizeSelect.addEventListener("change", renderPreview);
+  // ───────────────────────────────────────────────────────────────────────────
+  // ───────────────────────────────────────────────────────────────────────────
+
+  // Preview'u tetikleyen alanlar
+  const previewTriggers = [
+    videoTitle, videoAdaParsel, videoLocation, videoTags,
+    ilSelect, ilceSelect, mahalleSelect,
+    document.getElementById("ada"), document.getElementById("parsel"),
+  ];
+  for (const el of previewTriggers) {
+    if (el) el.addEventListener("input", renderPreview);
+    if (el) el.addEventListener("change", renderPreview);
+  }
+
+  renderPreview();
+  // ───────────────────────────────────────────────────────────────────────────
 
   function setRunning(running) {
     submitBtn.disabled = running;
@@ -28,6 +615,18 @@
       renderModeSelect.disabled = running;
     }
 
+    if (droneDistanceSelect) {
+      droneDistanceSelect.disabled = running;
+    }
+
+    if (cameraScenarioSelect) {
+      cameraScenarioSelect.disabled = running;
+    }
+
+    if (durationSelect) {
+      durationSelect.disabled = running;
+    }
+
     if (voiceoverText) {
       voiceoverText.disabled = running;
     }
@@ -39,6 +638,17 @@
     if (sampleTextBtn) {
       sampleTextBtn.disabled = running;
     }
+
+    if (videoTitle) videoTitle.disabled = running;
+    if (videoAdaParsel) videoAdaParsel.disabled = running;
+    if (videoLocation) videoLocation.disabled = running;
+    if (videoTags) videoTags.disabled = running;
+    if (outputFolder) outputFolder.disabled = running;
+    if (browseBtn) browseBtn.disabled = running;
+    if (logoInput)      logoInput.disabled      = running;
+    if (logoClearBtn)   logoClearBtn.disabled   = running;
+    if (logoSizeSelect) logoSizeSelect.disabled  = running;
+    document.querySelectorAll('.tool-item').forEach(function(btn) { btn.disabled = running; });
 
     panel.classList.toggle("running", running);
 
@@ -194,6 +804,38 @@
     });
   }
 
+  function updateDurationHint(seconds) {
+    if (!durationHint) return;
+    const words = Math.round(seconds * 1.8);
+    durationHint.textContent = `${seconds} saniyelik video için ideal seslendirme yaklaşık ${words}–${words + 10} kelimedir.`;
+  }
+
+  if (durationSelect) {
+    durationSelect.addEventListener("change", () => {
+      updateDurationHint(parseInt(durationSelect.value, 10));
+    });
+    updateDurationHint(parseInt(durationSelect.value, 10));
+  }
+
+  if (browseBtn && outputFolder) {
+    browseBtn.addEventListener("click", async () => {
+      browseBtn.disabled = true;
+      browseBtn.textContent = "Seçiliyor…";
+      try {
+        const res = await fetch("/api/util/pick-folder");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.path) outputFolder.value = data.path;
+        }
+      } catch {
+        // dialog iptal edildi veya hata — sessizce geç
+      } finally {
+        browseBtn.disabled = false;
+        browseBtn.textContent = "Göz at…";
+      }
+    });
+  }
+
   loadIller().catch((e) => {
     out.textContent = String(e);
     setBadge("err", "İl");
@@ -220,8 +862,27 @@
       ada: form.ada.value.trim(),
       parsel: form.parsel.value.trim(),
       renderMode: renderModeSelect ? renderModeSelect.value : "ParcelShorts",
+      droneDistance: droneDistanceSelect ? droneDistanceSelect.value : "normal",
+      cameraScenario: cameraScenarioSelect ? cameraScenarioSelect.value : "default",
+      durationSeconds: durationSelect ? parseInt(durationSelect.value, 10) : 20,
       voiceoverText: voiceoverText ? voiceoverText.value.trim() : "",
-      voice: voiceSelect ? voiceSelect.value : "nova"
+      voice: voiceSelect ? voiceSelect.value : "nova",
+      videoTitle: videoTitle ? videoTitle.value.trim() : "",
+      videoAdaParsel: videoAdaParsel ? videoAdaParsel.value.trim() : "",
+      videoLocation: videoLocation ? videoLocation.value.trim() : "",
+      videoTags: videoTags ? videoTags.value.trim() : "",
+      outputFolder: outputFolder ? outputFolder.value.trim() : "",
+      badgeOffsetX: Math.round(overlayOffsets.badge.x * 2),
+      badgeOffsetY: Math.round(overlayOffsets.badge.y * 2),
+      tagsOffsetX:  Math.round(overlayOffsets.tags.x  * 2),
+      tagsOffsetY:  Math.round(overlayOffsets.tags.y  * 2),
+      cardOffsetX:  Math.round(overlayOffsets.card.x  * 2),
+      cardOffsetY:  Math.round(overlayOffsets.card.y  * 2),
+      logoDataUrl: logoDataUrl || "",
+      logoX: Math.round(logoAbsPos.x * 2),
+      logoY: Math.round(logoAbsPos.y * 2),
+      logoWidth: (logoSizeSelect?.value === 'small' ? 120 : logoSizeSelect?.value === 'large' ? 300 : 200),
+      overlayElements: previewElements.map(el => ({ ...el })),
     };
 
     try {
@@ -281,6 +942,19 @@
       renderModeSelect.value = "ParcelShorts";
     }
 
+    if (droneDistanceSelect) {
+      droneDistanceSelect.value = "normal";
+    }
+
+    if (cameraScenarioSelect) {
+      cameraScenarioSelect.value = "default";
+    }
+
+    if (durationSelect) {
+      durationSelect.value = "20";
+      updateDurationHint(20);
+    }
+
     if (voiceoverText) {
       voiceoverText.value = "";
     }
@@ -289,10 +963,25 @@
       voiceSelect.value = "nova";
     }
 
+    if (videoTitle) videoTitle.value = "";
+    if (videoAdaParsel) videoAdaParsel.value = "";
+    if (videoLocation) videoLocation.value = "";
+    if (videoTags) videoTags.value = "";
+    if (outputFolder) outputFolder.value = "";
+    if (browseBtn) browseBtn.textContent = "Göz at…";
+    clearLogo();
+    resetPreviewElements();
+    overlayOffsets  = { badge: {x:0,y:0}, tags: {x:0,y:0}, card: {x:0,y:0} };
+    overlayHitBoxes = {};
+    dragState = null;
+    hoverTarget = null;
+
     try {
       await loadIller();
     } catch {
       // ignore
     }
+
+    renderPreview();
   });
 })();

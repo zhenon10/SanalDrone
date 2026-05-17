@@ -22,11 +22,154 @@
         .cesium-widget-credits {
             display: none !important;
         }
+
+        /* ── Animasyonlu overlay ── */
+        #ov-root {
+            position: fixed;
+            top: 0; left: 0;
+            width: 1080px; height: 1920px;
+            pointer-events: none;
+            z-index: 9999;
+            overflow: hidden;
+        }
+
+        #ov-badge {
+            position: absolute;
+            top: 60px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-120px);
+            opacity: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 14px;
+            background: rgba(255,255,255,0.93);
+            border-radius: 999px;
+            padding: 18px 44px;
+            box-shadow: 0 8px 36px rgba(0,0,0,0.32);
+            white-space: nowrap;
+            will-change: transform, opacity;
+        }
+        #ov-badge-icon { font-size: 32px; line-height: 1; }
+        #ov-badge-text {
+            font-family: Arial, sans-serif;
+            font-size: 36px;
+            font-weight: 700;
+            color: #111827;
+            letter-spacing: 0.5px;
+        }
+
+        #ov-tags-wrap {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 22px;
+            padding-left: 52px;
+        }
+        .ov-tag {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 999px;
+            padding: 18px 40px;
+            font-family: Arial, sans-serif;
+            font-size: 32px;
+            font-weight: 600;
+            color: white;
+            opacity: 0;
+            transform: translateX(-160px);
+            white-space: nowrap;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.38);
+            will-change: transform, opacity;
+        }
+        .ov-tag-0 { background: rgba(124, 58,237,0.90); }
+        .ov-tag-1 { background: rgba(219, 39,119,0.90); }
+        .ov-tag-2 { background: rgba(234, 88, 12,0.90); }
+        .ov-tag-3 { background: rgba(  5,150,105,0.90); }
+
+        #ov-card {
+            position: absolute;
+            bottom: 64px;
+            left: 52px;
+            right: 52px;
+            opacity: 0;
+            transform: translateY(120px);
+            background: rgba(7, 11, 20, 0.74);
+            border-radius: 26px;
+            padding: 38px 48px 44px;
+            border: 1px solid rgba(255,215,0,0.22);
+            box-shadow: 0 14px 60px rgba(0,0,0,0.58);
+            will-change: transform, opacity;
+        }
+        #ov-card-line {
+            width: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #FFD700, #FF8C00);
+            border-radius: 3px;
+            margin-bottom: 26px;
+        }
+        #ov-card-title {
+            font-family: Arial, sans-serif;
+            font-size: 56px;
+            font-weight: 700;
+            color: white;
+            letter-spacing: 3px;
+            margin-bottom: 14px;
+            line-height: 1.1;
+        }
+        #ov-card-plot {
+            font-family: Arial, sans-serif;
+            font-size: 46px;
+            font-weight: 600;
+            color: #FFD700;
+            margin-bottom: 14px;
+            line-height: 1.1;
+        }
+        #ov-card-loc {
+            font-family: Arial, sans-serif;
+            font-size: 32px;
+            color: rgba(255,255,255,0.82);
+            line-height: 1.3;
+        }
+
+        #ov-logo {
+            position: absolute;
+            height: auto;
+            object-fit: contain;
+            opacity: 0;
+            transform: scale(0.7);
+            transform-origin: top left;
+            filter: drop-shadow(0 4px 16px rgba(0,0,0,0.60));
+            will-change: opacity, transform;
+            display: none;
+        }
     </style>
 </head>
 
 <body>
     <div id="cesiumContainer"></div>
+
+    <!-- Animasyonlu overlay — Puppeteer her frame'de birlikte yakalar -->
+    <div id="ov-root">
+
+        <div id="ov-badge">
+            <span id="ov-badge-icon">📍</span>
+            <span id="ov-badge-text">—</span>
+        </div>
+
+        <div id="ov-tags-wrap"></div>
+
+        <div id="ov-card">
+            <div id="ov-card-line"></div>
+            <div id="ov-card-title">SATILIK PARSEL</div>
+            <div id="ov-card-plot">ADA — / PARSEL —</div>
+            <div id="ov-card-loc">📍 —</div>
+        </div>
+
+        <img id="ov-logo" alt="" />
+
+    </div>
 
     <script>
         let viewer = null;
@@ -43,6 +186,8 @@
         window.renderFps = window.renderFps || 24;
         window.renderDurationSeconds = window.renderDurationSeconds || 20;
         window.enableGoogle3DTiles = window.enableGoogle3DTiles || false;
+        window.cameraDistanceMultiplier = window.cameraDistanceMultiplier || 1.0;
+        window.cameraScenario = window.cameraScenario || 'default';
 
         window.loadParcel = async function (geoJsonStr, apiKey) {
             console.log("loadParcel başladı");
@@ -108,10 +253,11 @@
                 styleParcelEntities(entities, targetParcelEntity);
 
                 const r = parcelBoundingSphere.radius;
+                const mult = window.cameraDistanceMultiplier || 1.0;
 
-                closeRange = Math.max(r * 6.0, 320);
-                midRange = Math.max(r * 9.0, 520);
-                farRange = Math.max(r * 13.0, 780);
+                closeRange = Math.max(r * 6.0, 320) * mult;
+                midRange = Math.max(r * 9.0, 520) * mult;
+                farRange = Math.max(r * 13.0, 780) * mult;
 
                 console.log("Polygon aday sayısı:", targetSelection.candidateCount);
                 console.log("Hedef parsel radius:", r);
@@ -130,6 +276,7 @@
 
                 await waitForInitialTiles(window.enableGoogle3DTiles ? 7000 : 5000);
 
+                initOverlay();
                 window.isSceneReady = true;
                 console.log("Sahne hazır.");
 
@@ -264,11 +411,11 @@
                 if (entity === selectedEntity && entity.polygon) {
                     entity.show = true;
 
-                    entity.polygon.material = Cesium.Color.RED.withAlpha(0.30);
+                    entity.polygon.material = Cesium.Color.fromCssColorString('#FF3333').withAlpha(0.35);
                     entity.polygon.outline = true;
                     entity.polygon.outlineColor = Cesium.Color.YELLOW;
                     entity.polygon.height = 1;
-                    entity.polygon.extrudedHeight = 2;
+                    entity.polygon.extrudedHeight = 3;
 
                     continue;
                 }
@@ -357,6 +504,94 @@
             return keyframes[keyframes.length - 1];
         }
 
+        function getCameraKeyframes() {
+            const scenarios = {
+                // Varsayılan: yüksekten başlar, yaklaşır, farklı açılardan dolaşır
+                default: [
+                    { p: 0.00, heading: 0,   pitch: -89, range: farRange   * 1.20 },
+                    { p: 0.15, heading: 15,  pitch: -82, range: farRange   * 0.90 },
+                    { p: 0.30, heading: 42,  pitch: -68, range: midRange   * 1.15 },
+                    { p: 0.50, heading: 98,  pitch: -50, range: closeRange * 1.30 },
+                    { p: 0.70, heading: 178, pitch: -42, range: closeRange * 1.18 },
+                    { p: 0.85, heading: 238, pitch: -56, range: midRange   * 0.92 },
+                    { p: 1.00, heading: 298, pitch: -84, range: farRange   * 0.88 }
+                ],
+                // Orbital: sabit irtifada yavaş 360° tur
+                orbital: [
+                    { p: 0.00, heading: 0,   pitch: -62, range: midRange        },
+                    { p: 0.25, heading: 90,  pitch: -58, range: midRange * 0.95 },
+                    { p: 0.50, heading: 180, pitch: -55, range: midRange * 0.92 },
+                    { p: 0.75, heading: 270, pitch: -58, range: midRange * 0.95 },
+                    { p: 1.00, heading: 360, pitch: -62, range: midRange        }
+                ],
+                // Yaklaşma: çok uzaktan hızla parsele iner
+                approach: [
+                    { p: 0.00, heading: 30,  pitch: -88, range: farRange   * 2.20 },
+                    { p: 0.20, heading: 30,  pitch: -85, range: farRange   * 1.40 },
+                    { p: 0.40, heading: 42,  pitch: -72, range: midRange   * 1.10 },
+                    { p: 0.65, heading: 65,  pitch: -54, range: closeRange * 1.15 },
+                    { p: 0.85, heading: 88,  pitch: -40, range: closeRange * 0.90 },
+                    { p: 1.00, heading: 110, pitch: -48, range: closeRange * 1.00 }
+                ],
+                // Kuşbakışı: neredeyse düz yukarıdan yavaş döner
+                topdown: [
+                    { p: 0.00, heading: 0,   pitch: -88, range: midRange * 1.30 },
+                    { p: 0.25, heading: 90,  pitch: -87, range: midRange * 1.25 },
+                    { p: 0.50, heading: 180, pitch: -86, range: midRange * 1.20 },
+                    { p: 0.75, heading: 270, pitch: -87, range: midRange * 1.25 },
+                    { p: 1.00, heading: 360, pitch: -88, range: midRange * 1.30 }
+                ],
+                // Sinematik: alçak açıdan dramatik süpürme hareketi
+                cinematic: [
+                    { p: 0.00, heading: 0,   pitch: -88, range: farRange   * 1.40 },
+                    { p: 0.12, heading: 22,  pitch: -70, range: midRange   * 1.60 },
+                    { p: 0.28, heading: 72,  pitch: -38, range: midRange   * 1.25 },
+                    { p: 0.45, heading: 135, pitch: -20, range: closeRange * 2.50 },
+                    { p: 0.60, heading: 198, pitch: -16, range: closeRange * 2.70 },
+                    { p: 0.78, heading: 258, pitch: -38, range: midRange   * 1.20 },
+                    { p: 1.00, heading: 318, pitch: -75, range: farRange   * 0.95 }
+                ],
+                // Sarmal: yüksekten spiral inerek parsele yaklaşır
+                spiral: [
+                    { p: 0.00, heading: 0,   pitch: -88, range: farRange   * 2.20 },
+                    { p: 0.20, heading: 90,  pitch: -82, range: farRange   * 1.60 },
+                    { p: 0.40, heading: 180, pitch: -72, range: midRange   * 1.50 },
+                    { p: 0.60, heading: 270, pitch: -58, range: midRange   * 1.15 },
+                    { p: 0.80, heading: 360, pitch: -42, range: closeRange * 1.30 },
+                    { p: 1.00, heading: 420, pitch: -56, range: closeRange * 1.05 }
+                ],
+                // Reveal: alçaktan yükselerek parseli açığa çıkarır
+                reveal: [
+                    { p: 0.00, heading: 45,  pitch: -8,  range: closeRange * 1.80 },
+                    { p: 0.18, heading: 58,  pitch: -18, range: closeRange * 1.50 },
+                    { p: 0.38, heading: 75,  pitch: -38, range: midRange   * 0.95 },
+                    { p: 0.60, heading: 110, pitch: -58, range: midRange   * 1.10 },
+                    { p: 0.80, heading: 155, pitch: -74, range: midRange   * 1.25 },
+                    { p: 1.00, heading: 200, pitch: -84, range: farRange   * 0.92 }
+                ],
+                // Flyover: parselin üzerinden düzgün geçiş
+                flyover: [
+                    { p: 0.00, heading: 10,  pitch: -42, range: farRange   * 1.70 },
+                    { p: 0.22, heading: 10,  pitch: -30, range: midRange   * 1.40 },
+                    { p: 0.45, heading: 10,  pitch: -18, range: closeRange * 1.20 },
+                    { p: 0.55, heading: 10,  pitch: -22, range: closeRange * 1.30 },
+                    { p: 0.78, heading: 10,  pitch: -35, range: midRange   * 1.50 },
+                    { p: 1.00, heading: 10,  pitch: -48, range: farRange   * 1.80 }
+                ],
+                // Çevre: parselin sınırında düşük açıdan tur
+                perimeter: [
+                    { p: 0.00, heading: 0,   pitch: -32, range: closeRange * 1.70 },
+                    { p: 0.25, heading: 90,  pitch: -28, range: closeRange * 1.60 },
+                    { p: 0.50, heading: 180, pitch: -28, range: closeRange * 1.65 },
+                    { p: 0.75, heading: 270, pitch: -32, range: closeRange * 1.60 },
+                    { p: 1.00, heading: 360, pitch: -32, range: closeRange * 1.70 }
+                ]
+            };
+
+            const key = (window.cameraScenario || 'default').toLowerCase();
+            return scenarios[key] || scenarios.default;
+        }
+
         function setCameraForFrame(frameIndex) {
             if (!viewer || !parcelBoundingSphere || !parcelCenter) {
                 return;
@@ -365,45 +600,7 @@
             const totalFrames = getTotalFrames();
             const progress = clamp01(frameIndex / totalFrames);
 
-            const keyframes = [
-                {
-                    p: 0.00,
-                    heading: 0,
-                    pitch: -88,
-                    range: farRange * 1.00
-                },
-                {
-                    p: 0.20,
-                    heading: 10,
-                    pitch: -80,
-                    range: midRange * 1.05
-                },
-                {
-                    p: 0.40,
-                    heading: 37,
-                    pitch: -66,
-                    range: closeRange * 1.12
-                },
-                {
-                    p: 0.60,
-                    heading: 97,
-                    pitch: -48,
-                    range: closeRange * 1.42
-                },
-                {
-                    p: 0.80,
-                    heading: 190,
-                    pitch: -44,
-                    range: closeRange * 1.32
-                },
-                {
-                    p: 1.00,
-                    heading: 248,
-                    pitch: -86,
-                    range: farRange * 0.95
-                }
-            ];
-
+            const keyframes = getCameraKeyframes();
             const camera = interpolateCameraKeyframes(progress, keyframes);
 
             viewer.camera.lookAt(
@@ -419,9 +616,145 @@
             viewer.scene.requestRender();
         }
 
+        // ── Overlay animasyon sistemi ────────────────────────────────────────────
+
+        window.overlayTitle    = window.overlayTitle    || 'SATILIK PARSEL';
+        window.overlayPlot     = window.overlayPlot     || '';
+        window.overlayLocation = window.overlayLocation || '';
+        window.overlayTags     = window.overlayTags     || [];
+
+        window.overlayBadgeOffset = window.overlayBadgeOffset || { x: 0, y: 0 };
+        window.overlayTagsOffset  = window.overlayTagsOffset  || { x: 0, y: 0 };
+        window.overlayCardOffset  = window.overlayCardOffset  || { x: 0, y: 0 };
+
+        window.overlayLogoDataUrl = window.overlayLogoDataUrl || '';
+        window.overlayLogoOffset  = window.overlayLogoOffset  || { x: 820, y: 60 };
+        window.overlayLogoWidth   = window.overlayLogoWidth   || 200;
+
+        function initOverlay() {
+            var set = function(id, val) {
+                var el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+            set('ov-badge-text',  window.overlayLocation);
+            set('ov-card-title',  window.overlayTitle);
+            set('ov-card-plot',   window.overlayPlot);
+            set('ov-card-loc',    '📍 ' + window.overlayLocation);
+
+            var wrap = document.getElementById('ov-tags-wrap');
+            if (wrap) {
+                wrap.innerHTML = '';
+                (window.overlayTags || []).forEach(function(tag, i) {
+                    var el = document.createElement('div');
+                    el.className = 'ov-tag ov-tag-' + (i % 4);
+                    el.textContent = tag;
+                    wrap.appendChild(el);
+                });
+            }
+
+            var logoEl = document.getElementById('ov-logo');
+            if (logoEl) {
+                if (window.overlayLogoDataUrl) {
+                    logoEl.src   = window.overlayLogoDataUrl;
+                    logoEl.style.display = 'block';
+                    logoEl.style.width   = (window.overlayLogoWidth || 200) + 'px';
+                    logoEl.style.left    = (window.overlayLogoOffset ? window.overlayLogoOffset.x : 820) + 'px';
+                    logoEl.style.top     = (window.overlayLogoOffset ? window.overlayLogoOffset.y : 60) + 'px';
+                } else {
+                    logoEl.style.display = 'none';
+                }
+            }
+        }
+
+        function easeOutCubic(t) {
+            t = Math.max(0, Math.min(1, t));
+            return 1 - Math.pow(1 - t, 3);
+        }
+
+        function calcAnimP(currentSec, startSec, durSec) {
+            return easeOutCubic((currentSec - startSec) / durSec);
+        }
+
+        function updateOverlay(frameIndex) {
+            var fps = window.renderFps || 24;
+            var t   = frameIndex / fps;
+
+            var offBadge = window.overlayBadgeOffset || { x: 0, y: 0 };
+            var offTags  = window.overlayTagsOffset  || { x: 0, y: 0 };
+            var offCard  = window.overlayCardOffset  || { x: 0, y: 0 };
+
+            // Konum rozeti
+            var badgeP  = calcAnimP(t, 0.5, 0.5);
+            var badgeEl = document.getElementById('ov-badge');
+            if (badgeEl) {
+                badgeEl.style.opacity   = badgeP;
+                badgeEl.style.top       = (60 + offBadge.y) + 'px';
+                badgeEl.style.transform = 'translateX(calc(-50% + ' + offBadge.x + 'px)) translateY(' + ((1 - badgeP) * -120) + 'px)';
+            }
+
+            // Etiket grubu konumu
+            var tagsWrap = document.getElementById('ov-tags-wrap');
+            if (tagsWrap) {
+                tagsWrap.style.left = offTags.x + 'px';
+                tagsWrap.style.top  = 'calc(50% + ' + offTags.y + 'px)';
+            }
+
+            // Özellik etiketleri staggered animasyon
+            document.querySelectorAll('.ov-tag').forEach(function(el, i) {
+                var p = calcAnimP(t, 1.8 + i * 0.55, 0.4);
+                el.style.opacity   = p;
+                el.style.transform = 'translateX(' + ((1 - p) * -160) + 'px)';
+            });
+
+            // Alt kart
+            var cardP  = calcAnimP(t, 3.5, 0.6);
+            var cardEl = document.getElementById('ov-card');
+            if (cardEl) {
+                cardEl.style.opacity   = cardP;
+                cardEl.style.bottom    = (64 - offCard.y) + 'px';
+                cardEl.style.left      = (52 + offCard.x) + 'px';
+                cardEl.style.right     = (52 - offCard.x) + 'px';
+                cardEl.style.transform = 'translateY(' + ((1 - cardP) * 120) + 'px)';
+            }
+
+            // Altın çizgi
+            var lineP  = calcAnimP(t, 3.75, 0.5);
+            var lineEl = document.getElementById('ov-card-line');
+            if (lineEl) lineEl.style.width = (lineP * 100) + '%';
+
+            // Logo
+            var logoEl = document.getElementById('ov-logo');
+            if (logoEl && window.overlayLogoDataUrl) {
+                var logoP = calcAnimP(t, 1.0, 0.5);
+                logoEl.style.opacity   = logoP;
+                logoEl.style.transform = 'scale(' + (0.7 + 0.3 * logoP) + ')';
+            }
+        }
+
+        // ────────────────────────────────────────────────────────────────────────
+
+        function updateParcelPulse(frameIndex) {
+            if (!targetParcelEntity || !targetParcelEntity.polygon) return;
+
+            const fps = window.renderFps || 24;
+            const t = frameIndex / fps;
+
+            // 0.8 Hz yavaş nabız: alpha 0.18 ile 0.48 arasında
+            const pulse = 0.5 + 0.5 * Math.sin(2 * Math.PI * 0.8 * t);
+            const fillAlpha = 0.18 + 0.30 * pulse;
+
+            targetParcelEntity.polygon.material = Cesium.Color.fromCssColorString('#FF3333').withAlpha(fillAlpha);
+
+            // Outline: sarıdan turuncuya nabız
+            const g = 0.55 + 0.45 * pulse;
+            targetParcelEntity.polygon.outlineColor = new Cesium.Color(1.0, g, 0.0, 1.0);
+        }
+
         window.renderFrame = function (frameIndex) {
             try {
                 setCameraForFrame(frameIndex);
+                updateParcelPulse(frameIndex);
+                updateOverlay(frameIndex);
             } catch (error) {
                 console.error("renderFrame hata:", error);
             }

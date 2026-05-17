@@ -5,7 +5,11 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 builder.Services.AddHttpClient<SanalDrone.API.Services.TkgmService>();
-builder.Services.AddHttpClient<SanalDrone.API.Services.TextToSpeechService>();
+builder.Services
+    .AddHttpClient<SanalDrone.API.Services.TextToSpeechService>(client =>
+    {
+        client.Timeout = TimeSpan.FromMinutes(5);
+    });
 
 builder.Services.AddScoped<SanalDrone.API.Services.DroneVideoEngine>();
 builder.Services.AddScoped<SanalDrone.API.Services.RenderService>();

@@ -30,11 +30,23 @@ namespace SanalDrone.API.Services
         public async Task<string> RecordMapFramesAsync(
             string geoJson,
             string workDirPath,
-            string renderMode)
+            string renderMode,
+            string droneDistance = "normal",
+            string cameraScenario = "default",
+            int durationSeconds = 20,
+            string overlayTitle = "SATILIK PARSEL",
+            string overlayPlot = "",
+            string overlayLocation = "",
+            string[]? overlayTags = null,
+            int badgeOffsetX = 0, int badgeOffsetY = 0,
+            int tagsOffsetX  = 0, int tagsOffsetY  = 0,
+            int cardOffsetX  = 0, int cardOffsetY  = 0,
+            string? logoDataUrl = null,
+            int logoX = 820, int logoY = 60, int logoWidth = 200)
         {
             const int renderFps = 24;
-            const int durationSeconds = 20;
-            const int totalFrames = renderFps * durationSeconds;
+            durationSeconds = Math.Clamp(durationSeconds, 5, 120);
+            int totalFrames = renderFps * durationSeconds;
             const int screenshotDelayMs = 5;
             const int jpegQuality = 88;
 
@@ -42,6 +54,15 @@ namespace SanalDrone.API.Services
             const int viewportHeight = 1920;
 
             string normalizedRenderMode = NormalizeRenderMode(renderMode);
+
+            double distanceMultiplier = droneDistance switch
+            {
+                "cok_yakin" => 0.4,
+                "yakin"     => 0.65,
+                "uzak"      => 1.6,
+                "cok_uzak"  => 2.8,
+                _           => 1.0
+            };
 
             var cesiumApiKey = _configuration["GooglePhotorealistic3DTiles:ApiKey"];
 
@@ -200,8 +221,11 @@ namespace SanalDrone.API.Services
                 Timeout = 30000
             });
 
+            string[] tagsArray = overlayTags ?? Array.Empty<string>();
+
             await page.EvaluateFunctionAsync(
-                @"(totalFrames, fps, durationSeconds, width, height, renderMode) => {
+                @"(totalFrames, fps, durationSeconds, width, height, renderMode, distanceMult, scenario,
+                   ovTitle, ovPlot, ovLocation, ovTags) => {
                     window.totalRenderFrames = totalFrames;
                     window.renderFps = fps;
                     window.renderDurationSeconds = durationSeconds;
@@ -209,6 +233,13 @@ namespace SanalDrone.API.Services
                     window.renderHeight = height;
                     window.renderMode = renderMode || 'ParcelShorts';
                     window.enableGoogle3DTiles = window.renderMode === 'Premium3D';
+                    window.cameraDistanceMultiplier = distanceMult || 1.0;
+                    window.cameraScenario = scenario || 'default';
+
+                    window.overlayTitle    = ovTitle    || 'SATILIK PARSEL';
+                    window.overlayPlot     = ovPlot     || '';
+                    window.overlayLocation = ovLocation || '';
+                    window.overlayTags     = ovTags     || [];
 
                     console.log('[RENDER CONFIG] mode:', window.renderMode);
                     console.log('[RENDER CONFIG] enableGoogle3DTiles:', window.enableGoogle3DTiles);
@@ -216,13 +247,44 @@ namespace SanalDrone.API.Services
                     console.log('[RENDER CONFIG] fps:', fps);
                     console.log('[RENDER CONFIG] durationSeconds:', durationSeconds);
                     console.log('[RENDER CONFIG] size:', width + 'x' + height);
+                    console.log('[RENDER CONFIG] cameraDistanceMultiplier:', window.cameraDistanceMultiplier);
+                    console.log('[RENDER CONFIG] cameraScenario:', window.cameraScenario);
+                    console.log('[RENDER CONFIG] overlayTitle:', window.overlayTitle);
+                    console.log('[RENDER CONFIG] overlayTags:', window.overlayTags);
                 }",
                 totalFrames,
                 renderFps,
                 durationSeconds,
                 viewportWidth,
                 viewportHeight,
-                normalizedRenderMode
+                normalizedRenderMode,
+                distanceMultiplier,
+                cameraScenario,
+                overlayTitle,
+                overlayPlot,
+                overlayLocation,
+                tagsArray
+            );
+
+            await page.EvaluateFunctionAsync(
+                @"(bx, by, tx, ty, cx, cy) => {
+                    window.overlayBadgeOffset = { x: bx, y: by };
+                    window.overlayTagsOffset  = { x: tx, y: ty };
+                    window.overlayCardOffset  = { x: cx, y: cy };
+                }",
+                badgeOffsetX, badgeOffsetY,
+                tagsOffsetX,  tagsOffsetY,
+                cardOffsetX,  cardOffsetY
+            );
+
+            await page.EvaluateFunctionAsync(
+                @"(dataUrl, x, y, width) => {
+                    window.overlayLogoDataUrl = dataUrl || '';
+                    window.overlayLogoOffset  = { x: x, y: y };
+                    window.overlayLogoWidth   = width || 200;
+                }",
+                logoDataUrl ?? string.Empty,
+                logoX, logoY, logoWidth
             );
 
             await Task.Delay(1000);

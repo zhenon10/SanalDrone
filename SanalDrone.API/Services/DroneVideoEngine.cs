@@ -91,7 +91,10 @@ namespace SanalDrone.API.Services
             string ilce,
             string mahalle,
             string ada,
-            string parsel)
+            string parsel,
+            string? customTitle = null,
+            string? customAdaParsel = null,
+            string? customLocation = null)
         {
             if (string.IsNullOrWhiteSpace(rawVideoPath))
             {
@@ -115,74 +118,31 @@ namespace SanalDrone.API.Services
                 File.Delete(outputPath);
             }
 
-            IMediaInfo videoInfo = await FFmpeg.GetMediaInfo(rawVideoPath);
-
-            IVideoStream videoStream =
-                videoInfo.VideoStreams.FirstOrDefault()
-                ?? throw new Exception("Video stream not found.");
-
-            string locationText = $"{SafeUpper(il)} / {SafeUpper(ilce)} / {SafeUpper(mahalle)}";
-            string plotText = $"ADA {ada} / PARSEL {parsel}";
-            string titleText = "SATILIK PARSEL";
-
-            string fontPath = "C\\:/Windows/Fonts/arial.ttf";
-
-            string safeTitleText = EscapeDrawText(titleText);
-            string safeLocationText = EscapeDrawText(locationText);
-            string safePlotText = EscapeDrawText(plotText);
-
-            string overlayFilter =
-                "drawbox=x=60:y=70:w=960:h=140:color=black@0.50:t=fill," +
-                $"drawtext=fontfile='{fontPath}':text='{safeTitleText}':x=w/2-text_w/2:y=105:fontsize=58:fontcolor=white," +
-
-                "drawbox=x=60:y=h-300:w=960:h=210:color=black@0.58:t=fill," +
-                $"drawtext=fontfile='{fontPath}':text='{safePlotText}':x=w/2-text_w/2:y=h-265:fontsize=58:fontcolor=gold," +
-                $"drawtext=fontfile='{fontPath}':text='{safeLocationText}':x=w/2-text_w/2:y=h-185:fontsize=34:fontcolor=white";
-
+            // Overlay artık HTML katmanında (CesiumMap.html) render edilip frame'lere baked.
+            // Bu adım yalnızca ses miksajı yapar; video stream'i yeniden encode etmez.
             bool hasAudio = !string.IsNullOrWhiteSpace(audioPath) && File.Exists(audioPath);
 
-            IConversion conversion;
-
-            if (hasAudio)
+            if (!hasAudio)
             {
-                Console.WriteLine("[VIDEO ENGINE] Audio enabled: " + audioPath);
-
-                IMediaInfo audioInfo = await FFmpeg.GetMediaInfo(audioPath!);
-
-                IAudioStream audioStream =
-                    audioInfo.AudioStreams.FirstOrDefault()
-                    ?? throw new Exception("Audio stream not found.");
-
-                conversion = FFmpeg.Conversions.New()
-                    .AddStream(videoStream)
-                    .AddStream(audioStream)
-                    .SetOutput(outputPath)
-                    .SetOverwriteOutput(true)
-                    .AddParameter($"-vf \"{overlayFilter}\"")
-                    .AddParameter("-shortest")
-                    .AddParameter("-c:v libx264 -preset veryfast -crf 21 -pix_fmt yuv420p")
-                    .AddParameter("-c:a aac -b:a 160k");
+                Console.WriteLine("[VIDEO ENGINE] Ses yok — video doğrudan kopyalanıyor.");
+                File.Copy(rawVideoPath, outputPath);
+                return;
             }
-            else
-            {
-                Console.WriteLine("[VIDEO ENGINE] Audio disabled.");
 
-                conversion = FFmpeg.Conversions.New()
-                    .AddStream(videoStream)
-                    .SetOutput(outputPath)
-                    .SetOverwriteOutput(true)
-                    .AddParameter($"-vf \"{overlayFilter}\"")
-                    .AddParameter("-c:v libx264 -preset veryfast -crf 21 -pix_fmt yuv420p");
-            }
+            Console.WriteLine("[VIDEO ENGINE] Ses miksajı: " + audioPath);
+
+            var conversion = FFmpeg.Conversions.New()
+                .AddParameter($"-i \"{rawVideoPath}\"")
+                .AddParameter($"-i \"{audioPath}\"")
+                .SetOutput(outputPath)
+                .SetOverwriteOutput(true)
+                .AddParameter("-map 0:v")
+                .AddParameter("-map 1:a")
+                .AddParameter("-c:v copy")
+                .AddParameter("-c:a aac -b:a 160k")
+                .AddParameter("-shortest");
 
             await conversion.Start();
-        }
-
-        private static string SafeUpper(string? value)
-        {
-            return string.IsNullOrWhiteSpace(value)
-                ? "-"
-                : value.Trim().ToUpperInvariant();
         }
 
         private static string EscapeDrawText(string value)

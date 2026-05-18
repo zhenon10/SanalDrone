@@ -34,7 +34,7 @@ namespace SanalDrone.API.Services
             string droneDistance = "normal",
             string cameraScenario = "default",
             int durationSeconds = 20,
-            string overlayTitle = "SATILIK PARSEL",
+            string overlayTitle = "",
             string overlayPlot = "",
             string overlayLocation = "",
             string[]? overlayTags = null,
@@ -236,7 +236,7 @@ namespace SanalDrone.API.Services
                     window.cameraDistanceMultiplier = distanceMult || 1.0;
                     window.cameraScenario = scenario || 'default';
 
-                    window.overlayTitle    = ovTitle    || 'SATILIK PARSEL';
+                    window.overlayTitle    = ovTitle    || '';
                     window.overlayPlot     = ovPlot     || '';
                     window.overlayLocation = ovLocation || '';
                     window.overlayTags     = ovTags     || [];

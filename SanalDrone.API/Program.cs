@@ -13,6 +13,7 @@ builder.Services
 
 builder.Services.AddScoped<SanalDrone.API.Services.DroneVideoEngine>();
 builder.Services.AddScoped<SanalDrone.API.Services.RenderService>();
+builder.Services.AddSingleton<SanalDrone.API.Services.FolderPickerService>();
 
 var app = builder.Build();
 

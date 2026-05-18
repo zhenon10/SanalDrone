@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using System.Windows.Forms;
+using SanalDrone.API.Services;
 
 namespace SanalDrone.API.Controllers
 {
@@ -7,31 +7,33 @@ namespace SanalDrone.API.Controllers
     [Route("api/[controller]")]
     public class UtilController : ControllerBase
     {
+        private readonly FolderPickerService _folderPicker;
+
+        public UtilController(FolderPickerService folderPicker)
+        {
+            _folderPicker = folderPicker;
+        }
+
         [HttpGet("pick-folder")]
         public IActionResult PickFolder()
         {
-            string? selectedPath = null;
-
-            var thread = new Thread(() =>
+            try
             {
-                using var dialog = new FolderBrowserDialog
-                {
-                    Description = "Çıktı klasörünü seçin",
-                    UseDescriptionForTitle = true,
-                    ShowNewFolderButton = true
-                };
+                string? selectedPath = _folderPicker.PickFolder(
+                    "Çıktı klasörünü seçin",
+                    TimeSpan.FromMinutes(10));
 
-                if (dialog.ShowDialog() == DialogResult.OK)
-                {
-                    selectedPath = dialog.SelectedPath;
-                }
-            });
-
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-
-            return Ok(new { path = selectedPath ?? "" });
+                return Ok(new { path = selectedPath ?? "" });
+            }
+            catch (TimeoutException ex)
+            {
+                return StatusCode(408, new { error = ex.Message, path = "" });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[PICK FOLDER ERROR] " + ex.Message);
+                return StatusCode(500, new { error = ex.Message, path = "" });
+            }
         }
     }
 }

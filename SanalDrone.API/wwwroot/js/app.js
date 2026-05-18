@@ -30,6 +30,11 @@
   const logoClearBtn  = document.getElementById("logo-clear-btn");
   const logoFilename  = document.getElementById("logo-filename");
   const logoSizeSelect = document.getElementById("logo-size");
+  const parcelSummary = document.getElementById("parcel-summary");
+  const parcelSummaryText = document.getElementById("parcel-summary-text");
+  const voiceoverCount = document.getElementById("voiceover-count");
+  const premiumHint = document.getElementById("premium-hint");
+  const submitBtnLabel = submitBtn?.querySelector(".btn-label");
 
   const previewCanvas = document.getElementById("preview-canvas");
   const previewCtx = previewCanvas ? previewCanvas.getContext("2d") : null;
@@ -105,20 +110,46 @@
     ctx.stroke();
   }
 
-  function getPreviewValues() {
-    const title = (videoTitle?.value?.trim() || "SATILIK PARSEL");
+  function updateParcelSummary() {
+    if (!parcelSummary || !parcelSummaryText) return;
 
+    const il = getSelectedText(ilSelect);
+    const ilce = getSelectedText(ilceSelect);
+    const mahalle = getSelectedText(mahalleSelect);
     const ada = document.getElementById("ada")?.value?.trim() || "";
     const parsel = document.getElementById("parsel")?.value?.trim() || "";
-    const defaultPlot = ada && parsel ? `ADA ${ada} / PARSEL ${parsel}` : "ADA — / PARSEL —";
-    const plotLine = (videoAdaParsel?.value?.trim() || defaultPlot);
 
-    const ilText  = getSelectedText(ilSelect);
-    const ilceText = getSelectedText(ilceSelect);
-    const mahalleText = getSelectedText(mahalleSelect);
-    const defaultLoc = [ilText, ilceText, mahalleText].filter(Boolean).join(" / ") || "— / — / —";
-    const locRaw = (videoLocation?.value?.trim() || defaultLoc);
-    const locationLine = "📍 " + locRaw;
+    const locParts = [il, ilce, mahalle].filter(Boolean);
+    const hasParcel = locParts.length >= 3 && ada && parsel;
+
+    if (!hasParcel) {
+      parcelSummary.hidden = true;
+      return;
+    }
+
+    parcelSummaryText.textContent = `${locParts.join(" / ")} · Ada ${ada} / Parsel ${parsel}`;
+    parcelSummary.hidden = false;
+  }
+
+  function updateVoiceoverCount() {
+    if (!voiceoverCount || !voiceoverText) return;
+    const len = voiceoverText.value.length;
+    const max = voiceoverText.maxLength || 700;
+    voiceoverCount.textContent = `${len} / ${max}`;
+    voiceoverCount.classList.toggle("near-limit", len > max * 0.9);
+  }
+
+  function updatePremiumHint() {
+    if (!premiumHint || !renderModeSelect) return;
+    const isPremium = renderModeSelect.value === "Premium3D";
+    premiumHint.hidden = !isPremium;
+  }
+
+  function getPreviewValues() {
+    const title = videoTitle?.value?.trim() || "";
+    const plotLine = videoAdaParsel?.value?.trim() || "";
+    const locRaw = videoLocation?.value?.trim() || "";
+    const locationLine = locRaw ? "📍 " + locRaw : "";
 
     const tagsRaw = videoTags?.value?.trim() || "";
     const tags = tagsRaw
@@ -158,29 +189,33 @@
 
     previewDrawBackground(ctx);
 
-    // ── Konum rozeti (üst orta) ──
-    const badgeFontSz = Math.round(36 * PS);
-    ctx.font = `700 ${badgeFontSz}px Arial, sans-serif`;
-    const badgeLabel = "📍  " + locRaw;
-    const badgeTxtW  = ctx.measureText(badgeLabel).width;
-    const bPadH = Math.round(44 * PS);
-    const bPadV = Math.round(18 * PS);
-    const bW = badgeTxtW + bPadH * 2;
-    const bH = badgeFontSz + bPadV * 2;
-    const bX = (PW - bW) / 2 + off.badge.x;
-    const bY = Math.round(60 * PS) + off.badge.y;
+    // ── Konum rozeti (üst orta) — yalnızca kullanıcı konum girdiyse ──
+    if (locRaw) {
+      const badgeFontSz = Math.round(36 * PS);
+      ctx.font = `700 ${badgeFontSz}px Arial, sans-serif`;
+      const badgeLabel = "📍  " + locRaw;
+      const badgeTxtW  = ctx.measureText(badgeLabel).width;
+      const bPadH = Math.round(44 * PS);
+      const bPadV = Math.round(18 * PS);
+      const bW = badgeTxtW + bPadH * 2;
+      const bH = badgeFontSz + bPadV * 2;
+      const bX = (PW - bW) / 2 + off.badge.x;
+      const bY = Math.round(60 * PS) + off.badge.y;
 
-    ctx.fillStyle = "rgba(255,255,255,0.93)";
-    previewRoundRect(ctx, bX, bY, bW, bH, bH / 2);
-    ctx.fill();
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#111827";
-    previewClearShadow(ctx);
-    ctx.fillText(badgeLabel, bX + bPadH, bY + bH / 2);
+      ctx.fillStyle = "rgba(255,255,255,0.93)";
+      previewRoundRect(ctx, bX, bY, bW, bH, bH / 2);
+      ctx.fill();
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#111827";
+      previewClearShadow(ctx);
+      ctx.fillText(badgeLabel, bX + bPadH, bY + bH / 2);
 
-    overlayHitBoxes.badge = { x: bX, y: bY, w: bW, h: bH };
-    if (active === "badge") drawHighlight(ctx, bX, bY, bW, bH, bH / 2);
+      overlayHitBoxes.badge = { x: bX, y: bY, w: bW, h: bH };
+      if (active === "badge") drawHighlight(ctx, bX, bY, bW, bH, bH / 2);
+    } else {
+      delete overlayHitBoxes.badge;
+    }
 
     // ── Özellik etiketleri (sol dikey) ──
     if (tags.length > 0) {
@@ -219,62 +254,77 @@
       delete overlayHitBoxes.tags;
     }
 
-    // ── Alt kart ──
-    const cPadH   = Math.round(52 * PS);
-    const cPadB   = Math.round(64 * PS);
-    const cIPadH  = Math.round(48 * PS);
-    const cIPadV  = Math.round(38 * PS);
-    const lineH   = Math.round(4 * PS);
-    const lineBot = Math.round(26 * PS);
-    const itemGap = Math.round(14 * PS);
-    const tSzTitle = Math.round(56 * PS);
-    const tSzPlot  = Math.round(46 * PS);
-    const tSzLoc   = Math.round(32 * PS);
+    // ── Alt kart — yalnızca başlık / ada-parsel / konum girildiyse ──
+    const hasCard = !!(title || plotLine || locationLine);
+    if (hasCard) {
+      const cPadH   = Math.round(52 * PS);
+      const cPadB   = Math.round(64 * PS);
+      const cIPadH  = Math.round(48 * PS);
+      const cIPadV  = Math.round(38 * PS);
+      const lineH   = Math.round(4 * PS);
+      const lineBot = Math.round(26 * PS);
+      const itemGap = Math.round(14 * PS);
+      const tSzTitle = Math.round(56 * PS);
+      const tSzPlot  = Math.round(46 * PS);
+      const tSzLoc   = Math.round(32 * PS);
 
-    const contentH = lineH + lineBot + tSzTitle * 1.15 + itemGap + tSzPlot * 1.15 + itemGap + tSzLoc * 1.3;
-    const cH = contentH + cIPadV * 2;
-    const cW = PW - cPadH * 2;
-    const cX = cPadH + off.card.x;
-    const cY = PH - cPadB - cH + off.card.y;
+      let contentH = lineH + lineBot;
+      if (title) contentH += tSzTitle * 1.15 + itemGap;
+      if (plotLine) contentH += tSzPlot * 1.15 + itemGap;
+      if (locationLine) contentH += tSzLoc * 1.3;
 
-    ctx.fillStyle = "rgba(7,11,20,0.74)";
-    previewRoundRect(ctx, cX, cY, cW, cH, Math.round(26 * PS));
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,215,0,0.22)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
+      const cH = contentH + cIPadV * 2;
+      const cW = PW - cPadH * 2;
+      const cX = cPadH + off.card.x;
+      const cY = PH - cPadB - cH + off.card.y;
 
-    const lineGrad = ctx.createLinearGradient(cX + cIPadH, 0, cX + cW - cIPadH, 0);
-    lineGrad.addColorStop(0, "#FFD700");
-    lineGrad.addColorStop(1, "#FF8C00");
-    ctx.fillStyle = lineGrad;
-    ctx.fillRect(cX + cIPadH, cY + cIPadV, cW - cIPadH * 2, lineH);
+      ctx.fillStyle = "rgba(7,11,20,0.74)";
+      previewRoundRect(ctx, cX, cY, cW, cH, Math.round(26 * PS));
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,215,0,0.22)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-    let ty = cY + cIPadV + lineH + lineBot;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
+      const lineGrad = ctx.createLinearGradient(cX + cIPadH, 0, cX + cW - cIPadH, 0);
+      lineGrad.addColorStop(0, "#FFD700");
+      lineGrad.addColorStop(1, "#FF8C00");
+      ctx.fillStyle = lineGrad;
+      ctx.fillRect(cX + cIPadH, cY + cIPadV, cW - cIPadH * 2, lineH);
 
-    ctx.font = `700 ${tSzTitle}px Arial, sans-serif`;
-    ctx.fillStyle = "white";
-    ctx.shadowColor = "rgba(0,0,0,0.5)";
-    ctx.shadowBlur = 4;
-    ctx.fillText(title, cX + cIPadH, ty, cW - cIPadH * 2);
-    ty += Math.round(tSzTitle * 1.15) + itemGap;
+      let ty = cY + cIPadV + lineH + lineBot;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
 
-    ctx.font = `600 ${tSzPlot}px Arial, sans-serif`;
-    ctx.fillStyle = "#FFD700";
-    ctx.shadowBlur = 3;
-    ctx.fillText(plotLine, cX + cIPadH, ty, cW - cIPadH * 2);
-    ty += Math.round(tSzPlot * 1.15) + itemGap;
+      if (title) {
+        ctx.font = `700 ${tSzTitle}px Arial, sans-serif`;
+        ctx.fillStyle = "white";
+        ctx.shadowColor = "rgba(0,0,0,0.5)";
+        ctx.shadowBlur = 4;
+        ctx.fillText(title, cX + cIPadH, ty, cW - cIPadH * 2);
+        ty += Math.round(tSzTitle * 1.15) + itemGap;
+      }
 
-    ctx.font = `${tSzLoc}px Arial, sans-serif`;
-    ctx.fillStyle = "rgba(255,255,255,0.82)";
-    ctx.shadowBlur = 2;
-    ctx.fillText(locationLine, cX + cIPadH, ty, cW - cIPadH * 2);
-    previewClearShadow(ctx);
+      if (plotLine) {
+        ctx.font = `600 ${tSzPlot}px Arial, sans-serif`;
+        ctx.fillStyle = "#FFD700";
+        ctx.shadowBlur = 3;
+        ctx.fillText(plotLine, cX + cIPadH, ty, cW - cIPadH * 2);
+        ty += Math.round(tSzPlot * 1.15) + itemGap;
+      }
 
-    overlayHitBoxes.card = { x: cX, y: cY, w: cW, h: cH };
-    if (active === "card") drawHighlight(ctx, cX, cY, cW, cH, Math.round(26 * PS));
+      if (locationLine) {
+        ctx.font = `${tSzLoc}px Arial, sans-serif`;
+        ctx.fillStyle = "rgba(255,255,255,0.82)";
+        ctx.shadowBlur = 2;
+        ctx.fillText(locationLine, cX + cIPadH, ty, cW - cIPadH * 2);
+      }
+      previewClearShadow(ctx);
+
+      overlayHitBoxes.card = { x: cX, y: cY, w: cW, h: cH };
+      if (active === "card") drawHighlight(ctx, cX, cY, cW, cH, Math.round(26 * PS));
+    } else {
+      delete overlayHitBoxes.card;
+    }
 
     // ── Logo ──
     if (logoImg) {
@@ -323,17 +373,11 @@
 
   function getDefaultText(type) {
     switch (type) {
-      case 'title': return videoTitle?.value?.trim() || 'SATILIK PARSEL';
-      case 'ada-parsel': {
-        const a = document.getElementById('ada')?.value?.trim() || '';
-        const p = document.getElementById('parsel')?.value?.trim() || '';
-        return a && p ? `ADA ${a} / PARSEL ${p}` : 'ADA — / PARSEL —';
-      }
+      case 'title': return videoTitle?.value?.trim() || 'Başlık';
+      case 'ada-parsel': return videoAdaParsel?.value?.trim() || 'ADA / PARSEL';
       case 'location': {
-        const raw = videoLocation?.value?.trim() ||
-          [getSelectedText(ilSelect), getSelectedText(ilceSelect), getSelectedText(mahalleSelect)]
-            .filter(Boolean).join(' / ') || '—';
-        return '📍 ' + raw;
+        const raw = videoLocation?.value?.trim() || '';
+        return raw ? '📍 ' + raw : 'Konum';
       }
       case 'tag':      return 'Yeni Etiket';
       case 'cta':      return '📞 Bilgi için ara';
@@ -559,7 +603,7 @@
     logoImg     = null;
     if (logoInput)     logoInput.value = "";
     if (logoClearBtn)  logoClearBtn.hidden = true;
-    if (logoFilename)  logoFilename.textContent = "Seçilmedi";
+    if (logoFilename)  logoFilename.textContent = "Henüz seçilmedi";
     delete overlayHitBoxes.logo;
     renderPreview();
   }
@@ -596,11 +640,24 @@
     document.getElementById("ada"), document.getElementById("parsel"),
   ];
   for (const el of previewTriggers) {
-    if (el) el.addEventListener("input", renderPreview);
-    if (el) el.addEventListener("change", renderPreview);
+    if (el) {
+      el.addEventListener("input", () => { renderPreview(); updateParcelSummary(); });
+      el.addEventListener("change", () => { renderPreview(); updateParcelSummary(); });
+    }
+  }
+
+  if (voiceoverText) {
+    voiceoverText.addEventListener("input", updateVoiceoverCount);
+    updateVoiceoverCount();
+  }
+
+  if (renderModeSelect) {
+    renderModeSelect.addEventListener("change", updatePremiumHint);
+    updatePremiumHint();
   }
 
   renderPreview();
+  updateParcelSummary();
   // ───────────────────────────────────────────────────────────────────────────
 
   function setRunning(running) {
@@ -652,15 +709,20 @@
 
     panel.classList.toggle("running", running);
 
+    if (submitBtnLabel) {
+      submitBtnLabel.textContent = running ? "Üretiliyor…" : "Videoyu üret";
+    }
+
     statusLine.textContent = running
-      ? "TKGM → Harita render → FFmpeg → AI seslendirme… Bu işlem birkaç dakika sürebilir."
-      : "Hazır.";
+      ? "Parsel verisi alınıyor, harita render ediliyor ve video birleştiriliyor. Bu işlem birkaç dakika sürebilir."
+      : "Hazır — parsel bilgilerini girip videoyu üretebilirsiniz.";
   }
 
   function setBadge(kind, text) {
+    if (!badge) return;
     badge.hidden = !text;
     badge.textContent = text;
-    badge.className = "badge " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "");
+    badge.className = "status-badge" + (kind === "ok" ? " ok" : kind === "err" ? " err" : "");
   }
 
   function optPlaceholder(select, text, disabled) {
@@ -800,7 +862,10 @@
   if (sampleTextBtn && voiceoverText) {
     sampleTextBtn.addEventListener("click", () => {
       voiceoverText.value = buildDefaultVoiceoverText();
+      updateVoiceoverCount();
       voiceoverText.focus();
+      const voiceSection = voiceoverText.closest(".form-section");
+      if (voiceSection && !voiceSection.open) voiceSection.open = true;
     });
   }
 
@@ -820,18 +885,47 @@
   if (browseBtn && outputFolder) {
     browseBtn.addEventListener("click", async () => {
       browseBtn.disabled = true;
+      const prevLabel = browseBtn.textContent;
       browseBtn.textContent = "Seçiliyor…";
+
+      const outputSection = outputFolder.closest(".form-section");
+      if (outputSection && !outputSection.open) outputSection.open = true;
+
       try {
-        const res = await fetch("/api/util/pick-folder");
-        if (res.ok) {
-          const data = await res.json();
-          if (data.path) outputFolder.value = data.path;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10 * 60 * 1000);
+
+        const res = await fetch("/api/util/pick-folder", { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        let data = {};
+        try {
+          data = await res.json();
+        } catch {
+          data = {};
         }
-      } catch {
-        // dialog iptal edildi veya hata — sessizce geç
+
+        if (res.ok && data.path) {
+          outputFolder.value = data.path;
+          if (statusLine) {
+            statusLine.textContent = "Kayıt klasörü seçildi.";
+          }
+        } else if (!res.ok) {
+          const msg = data.error || "Klasör seçici açılamadı.";
+          if (statusLine) {
+            statusLine.textContent = msg + " Yolu elle de yazabilirsiniz.";
+          }
+        }
+        // İptal (boş path): sessizce geç
+      } catch (err) {
+        if (statusLine) {
+          statusLine.textContent = err.name === "AbortError"
+            ? "Klasör seçimi zaman aşımına uğradı. Yolu elle yazabilirsiniz."
+            : "Klasör seçici açılamadı. Yolu elle yazabilirsiniz.";
+        }
       } finally {
         browseBtn.disabled = false;
-        browseBtn.textContent = "Göz at…";
+        browseBtn.textContent = prevLabel || "Göz at";
       }
     });
   }
@@ -930,7 +1024,7 @@
 
     out.textContent = "";
     setBadge("", "");
-    statusLine.textContent = "Hazır.";
+    statusLine.textContent = "Hazır — parsel bilgilerini girip videoyu üretebilirsiniz.";
 
     ilceSelect.disabled = true;
     mahalleSelect.disabled = true;
@@ -968,7 +1062,7 @@
     if (videoLocation) videoLocation.value = "";
     if (videoTags) videoTags.value = "";
     if (outputFolder) outputFolder.value = "";
-    if (browseBtn) browseBtn.textContent = "Göz at…";
+    if (browseBtn) browseBtn.textContent = "Göz at";
     clearLogo();
     resetPreviewElements();
     overlayOffsets  = { badge: {x:0,y:0}, tags: {x:0,y:0}, card: {x:0,y:0} };
@@ -983,5 +1077,8 @@
     }
 
     renderPreview();
+    updateParcelSummary();
+    updateVoiceoverCount();
+    updatePremiumHint();
   });
 })();

@@ -618,7 +618,7 @@
 
         // ── Overlay animasyon sistemi ────────────────────────────────────────────
 
-        window.overlayTitle    = window.overlayTitle    || 'SATILIK PARSEL';
+        window.overlayTitle    = window.overlayTitle    || '';
         window.overlayPlot     = window.overlayPlot     || '';
         window.overlayLocation = window.overlayLocation || '';
         window.overlayTags     = window.overlayTags     || [];
@@ -631,25 +631,64 @@
         window.overlayLogoOffset  = window.overlayLogoOffset  || { x: 820, y: 60 };
         window.overlayLogoWidth   = window.overlayLogoWidth   || 200;
 
+        function overlayHasText(value) {
+            return !!(value && String(value).trim());
+        }
+
         function initOverlay() {
-            var set = function(id, val) {
-                var el = document.getElementById(id);
-                if (el) el.textContent = val;
-            };
-            set('ov-badge-text',  window.overlayLocation);
-            set('ov-card-title',  window.overlayTitle);
-            set('ov-card-plot',   window.overlayPlot);
-            set('ov-card-loc',    '📍 ' + window.overlayLocation);
+            var title    = (window.overlayTitle    || '').trim();
+            var plot     = (window.overlayPlot     || '').trim();
+            var location = (window.overlayLocation || '').trim();
+            var tags     = window.overlayTags || [];
+
+            var badgeEl = document.getElementById('ov-badge');
+            if (badgeEl) {
+                badgeEl.style.display = location ? '' : 'none';
+                var badgeText = document.getElementById('ov-badge-text');
+                if (badgeText) badgeText.textContent = location;
+            }
+
+            var titleEl = document.getElementById('ov-card-title');
+            var plotEl  = document.getElementById('ov-card-plot');
+            var locEl   = document.getElementById('ov-card-loc');
+            if (titleEl) {
+                titleEl.textContent = title;
+                titleEl.style.display = title ? '' : 'none';
+            }
+            if (plotEl) {
+                plotEl.textContent = plot;
+                plotEl.style.display = plot ? '' : 'none';
+            }
+            if (locEl) {
+                locEl.textContent = location ? ('📍 ' + location) : '';
+                locEl.style.display = location ? '' : 'none';
+            }
+
+            var cardEl = document.getElementById('ov-card');
+            if (cardEl) {
+                cardEl.style.display = (title || plot || location) ? '' : 'none';
+            }
+
+            var lineEl = document.getElementById('ov-card-line');
+            if (lineEl) {
+                lineEl.style.display = (title || plot || location) ? '' : 'none';
+            }
 
             var wrap = document.getElementById('ov-tags-wrap');
             if (wrap) {
                 wrap.innerHTML = '';
-                (window.overlayTags || []).forEach(function(tag, i) {
-                    var el = document.createElement('div');
-                    el.className = 'ov-tag ov-tag-' + (i % 4);
-                    el.textContent = tag;
-                    wrap.appendChild(el);
-                });
+                var visibleTags = tags.filter(function(t) { return overlayHasText(t); });
+                if (visibleTags.length > 0) {
+                    wrap.style.display = '';
+                    visibleTags.forEach(function(tag, i) {
+                        var el = document.createElement('div');
+                        el.className = 'ov-tag ov-tag-' + (i % 4);
+                        el.textContent = tag.trim();
+                        wrap.appendChild(el);
+                    });
+                } else {
+                    wrap.style.display = 'none';
+                }
             }
 
             var logoEl = document.getElementById('ov-logo');
@@ -663,6 +702,14 @@
                 } else {
                     logoEl.style.display = 'none';
                 }
+            }
+
+            var rootEl = document.getElementById('ov-root');
+            if (rootEl) {
+                var hasTags = tags.some(function(t) { return overlayHasText(t); });
+                var hasLogo = !!window.overlayLogoDataUrl;
+                var hasAny  = title || plot || location || hasTags || hasLogo;
+                rootEl.style.display = hasAny ? '' : 'none';
             }
         }
 
@@ -683,10 +730,15 @@
             var offTags  = window.overlayTagsOffset  || { x: 0, y: 0 };
             var offCard  = window.overlayCardOffset  || { x: 0, y: 0 };
 
+            var location = (window.overlayLocation || '').trim();
+            var title    = (window.overlayTitle    || '').trim();
+            var plot     = (window.overlayPlot     || '').trim();
+            var hasCard  = !!(title || plot || location);
+
             // Konum rozeti
             var badgeP  = calcAnimP(t, 0.5, 0.5);
             var badgeEl = document.getElementById('ov-badge');
-            if (badgeEl) {
+            if (badgeEl && location) {
                 badgeEl.style.opacity   = badgeP;
                 badgeEl.style.top       = (60 + offBadge.y) + 'px';
                 badgeEl.style.transform = 'translateX(calc(-50% + ' + offBadge.x + 'px)) translateY(' + ((1 - badgeP) * -120) + 'px)';
@@ -694,7 +746,7 @@
 
             // Etiket grubu konumu
             var tagsWrap = document.getElementById('ov-tags-wrap');
-            if (tagsWrap) {
+            if (tagsWrap && tagsWrap.style.display !== 'none') {
                 tagsWrap.style.left = offTags.x + 'px';
                 tagsWrap.style.top  = 'calc(50% + ' + offTags.y + 'px)';
             }
@@ -709,7 +761,7 @@
             // Alt kart
             var cardP  = calcAnimP(t, 3.5, 0.6);
             var cardEl = document.getElementById('ov-card');
-            if (cardEl) {
+            if (cardEl && hasCard) {
                 cardEl.style.opacity   = cardP;
                 cardEl.style.bottom    = (64 - offCard.y) + 'px';
                 cardEl.style.left      = (52 + offCard.x) + 'px';
@@ -720,7 +772,7 @@
             // Altın çizgi
             var lineP  = calcAnimP(t, 3.75, 0.5);
             var lineEl = document.getElementById('ov-card-line');
-            if (lineEl) lineEl.style.width = (lineP * 100) + '%';
+            if (lineEl && hasCard) lineEl.style.width = (lineP * 100) + '%';
 
             // Logo
             var logoEl = document.getElementById('ov-logo');

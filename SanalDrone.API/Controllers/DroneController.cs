@@ -62,17 +62,9 @@ namespace SanalDrone.API.Controllers
                     request.Parsel
                 );
 
-                string overlayTitle = !string.IsNullOrWhiteSpace(request.VideoTitle)
-                    ? request.VideoTitle.Trim()
-                    : "SATILIK PARSEL";
-
-                string overlayPlot = !string.IsNullOrWhiteSpace(request.VideoAdaParsel)
-                    ? request.VideoAdaParsel.Trim()
-                    : $"ADA {request.Ada} / PARSEL {request.Parsel}";
-
-                string overlayLocation = !string.IsNullOrWhiteSpace(request.VideoLocation)
-                    ? request.VideoLocation.Trim()
-                    : $"{SafeTrim(request.Il)} / {SafeTrim(request.Ilce)} / {SafeTrim(request.Mahalle)}";
+                string overlayTitle = request.VideoTitle?.Trim() ?? string.Empty;
+                string overlayPlot = request.VideoAdaParsel?.Trim() ?? string.Empty;
+                string overlayLocation = request.VideoLocation?.Trim() ?? string.Empty;
 
                 string[] overlayTags = string.IsNullOrWhiteSpace(request.VideoTags)
                     ? Array.Empty<string>()
@@ -199,9 +191,6 @@ namespace SanalDrone.API.Controllers
                 });
             }
         }
-
-        private static string SafeTrim(string? val) =>
-            string.IsNullOrWhiteSpace(val) ? "-" : val.Trim();
 
         private static string NormalizeRenderMode(string? renderMode)
         {

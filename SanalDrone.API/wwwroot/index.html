@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MbfSoft Sanal Emlak Yardımcısı</title>
+  <title>SanalDrone — Parsel Videosu</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet" />
@@ -13,241 +13,305 @@
   <div class="page">
     <header class="top">
       <div class="brand">
+        <p class="brand-kicker">MbfSoft · Sanal Emlak</p>
         <h1>SanalDrone</h1>
-        <p>
-          TKGM parsel GeoJSON’u alır, Cesium ile parsel odaklı dikey video üretir ve isteğe bağlı olarak AI seslendirme ekler.
-        </p>
+        <p class="brand-desc">Parsel seçin, ayarları yapın, dikey drone videosunu tek tıkla üretin.</p>
       </div>
-      <div class="links">
-        <a class="pill" href="/swagger" target="_blank" rel="noopener">Swagger UI</a>
-        <span class="pill">POST /api/drone/generate</span>
-        <span class="pill">GET /api/tkgm/iller</span>
-      </div>
+      <nav class="header-actions" aria-label="Yardımcı bağlantılar">
+        <a class="header-link" href="/swagger" target="_blank" rel="noopener">API dokümantasyonu</a>
+      </nav>
     </header>
 
+    <div id="parcel-summary" class="parcel-summary" hidden aria-live="polite">
+      <span class="parcel-summary-icon" aria-hidden="true">📍</span>
+      <span id="parcel-summary-text" class="parcel-summary-text">Parsel seçilmedi</span>
+    </div>
+
     <main class="layout">
-      <section class="card">
-        <h2>Parsel bilgileri</h2>
-        <p class="sub">İl, ilçe ve mahalle TKGM listelerinden seçilir; mahalle kimliği otomatik dolar. Ada / parsel elle girilir.</p>
+      <section class="card form-card">
+        <form id="drone-form" class="form-stack" autocomplete="off" novalidate>
+          <!-- 1 — Parsel -->
+          <details class="form-section" open>
+            <summary class="form-section-head">
+              <span class="step-badge">1</span>
+              <span class="form-section-title">
+                <strong>Parsel konumu</strong>
+                <small>TKGM’den il, ilçe, mahalle ve ada/parsel</small>
+              </span>
+            </summary>
+            <div class="form-section-body grid">
+              <div class="field span-2">
+                <label for="il-select">İl</label>
+                <select id="il-select" required>
+                  <option value="">İl seçin…</option>
+                </select>
+              </div>
 
-        <form id="drone-form" class="grid" autocomplete="off">
-          <div class="field span-2">
-            <label for="il-select">İl</label>
-            <select id="il-select" required>
-              <option value="">İl seçin…</option>
-            </select>
-          </div>
+              <div class="field">
+                <label for="ilce-select">İlçe</label>
+                <select id="ilce-select" required disabled>
+                  <option value="">Önce il seçin</option>
+                </select>
+              </div>
 
-          <div class="field">
-            <label for="ilce-select">İlçe</label>
-            <select id="ilce-select" required disabled>
-              <option value="">Önce il seçin</option>
-            </select>
-          </div>
+              <div class="field">
+                <label for="mahalle-select">Mahalle</label>
+                <select id="mahalle-select" required disabled>
+                  <option value="">Önce ilçe seçin</option>
+                </select>
+              </div>
 
-          <div class="field">
-            <label for="mahalle-select">Mahalle</label>
-            <select id="mahalle-select" required disabled>
-              <option value="">Önce ilçe seçin</option>
-            </select>
-          </div>
+              <div class="field">
+                <label for="ada">Ada no</label>
+                <input id="ada" name="ada" required inputmode="numeric" placeholder="247" autocomplete="off" />
+              </div>
 
-          <div class="field">
-            <label for="ada">Ada</label>
-            <input id="ada" name="ada" required placeholder="Örn. 247" />
-          </div>
-
-          <div class="field">
-            <label for="parsel">Parsel</label>
-            <input id="parsel" name="parsel" required placeholder="Örn. 1" />
-          </div>
-          <div class="field">
-            <label for="render-mode">Video modu</label>
-            <select id="render-mode" name="renderMode">
-              <option value="ParcelShorts" selected>Ekonomik Shorts — uydu görünüm</option>
-              <option value="Premium3D">Premium 3D — Google 3D Tiles</option>
-            </select>
-            <small class="hint">Premium 3D modunda Google 3D Tiles istekleri ücretlendirilir.</small>
-          </div>
-
-          <div class="field">
-            <label for="drone-distance">Drone uzaklığı</label>
-            <select id="drone-distance" name="droneDistance">
-              <option value="cok_yakin">Çok Yakın — parsel detay odak</option>
-              <option value="yakin">Yakın — yakın çekim</option>
-              <option value="normal" selected>Normal — varsayılan</option>
-              <option value="uzak">Uzak — geniş mahalle görünümü</option>
-              <option value="cok_uzak">Çok Uzak — bölge görünümü</option>
-            </select>
-            <small class="hint">Kamera uzaklığını artırır veya azaltır; parsel boyutuna göre otomatik ölçeklenir.</small>
-          </div>
-
-          <div class="field">
-            <label for="camera-scenario">Kamera senaryosu</label>
-            <select id="camera-scenario" name="cameraScenario">
-              <option value="default" selected>Varsayılan — yaklaş, dolaş, uzaklaş</option>
-              <option value="orbital">Orbital — 360° yatay tur</option>
-              <option value="approach">Yaklaşma — uzaktan parsele iniş</option>
-              <option value="topdown">Kuşbakışı — düz yukarıdan dönerek</option>
-              <option value="cinematic">Sinematik — alçak açı dramatik süpürme</option>
-              <option value="spiral">Sarmal — yüksekten spiral iniş</option>
-              <option value="reveal">Reveal — alçaktan yükselerek açığa çıkar</option>
-              <option value="flyover">Flyover — parselin üzerinden geçiş</option>
-              <option value="perimeter">Çevre — sınırda düşük açı turu</option>
-            </select>
-            <small class="hint">Kamera hareketi stilini belirler.</small>
-          </div>
-
-          <div class="field">
-            <label for="duration-seconds">Video süresi</label>
-            <select id="duration-seconds" name="durationSeconds">
-              <option value="10">10 saniye — kısa reels</option>
-              <option value="15">15 saniye</option>
-              <option value="20" selected>20 saniye — standart</option>
-              <option value="30">30 saniye</option>
-              <option value="45">45 saniye</option>
-              <option value="60">60 saniye — 1 dakika</option>
-            </select>
-            <small class="hint" id="duration-hint">20 saniyelik video için ideal seslendirme yaklaşık 35–45 kelimedir.</small>
-          </div>
-          <div class="field span-2 section-label">
-            <span>Logo <em>(isteğe bağlı)</em></span>
-          </div>
-
-          <div class="field">
-            <label>Logo dosyası</label>
-            <div class="logo-input-wrap">
-              <label for="logo-input" class="logo-pick-btn ghost" id="logo-pick-label">Dosya seç…</label>
-              <input type="file" id="logo-input" accept="image/png,image/jpeg,image/webp" hidden />
-              <span id="logo-filename" class="logo-filename">Seçilmedi</span>
-              <button type="button" class="ghost" id="logo-clear-btn" hidden>✕</button>
+              <div class="field">
+                <label for="parsel">Parsel no</label>
+                <input id="parsel" name="parsel" required inputmode="numeric" placeholder="1" autocomplete="off" />
+              </div>
             </div>
-            <small class="hint">PNG önerilir (saydam arka plan). Max ~1 MB. Önizlemede sürükleyerek konumlandırılabilir.</small>
-          </div>
+          </details>
 
-          <div class="field">
-            <label for="logo-size">Logo boyutu</label>
-            <select id="logo-size">
-              <option value="small">Küçük — 120 px</option>
-              <option value="medium" selected>Orta — 200 px</option>
-              <option value="large">Büyük — 300 px</option>
-            </select>
-          </div>
+          <!-- 2 — Video -->
+          <details class="form-section" open>
+            <summary class="form-section-head">
+              <span class="step-badge">2</span>
+              <span class="form-section-title">
+                <strong>Video ayarları</strong>
+                <small>Mod, kamera hareketi ve süre</small>
+              </span>
+            </summary>
+            <div class="form-section-body grid">
+              <div class="field span-2">
+                <label for="render-mode">Görüntü modu</label>
+                <select id="render-mode" name="renderMode">
+                  <option value="ParcelShorts" selected>Ekonomik — uydu görünümü</option>
+                  <option value="Premium3D">Premium — Google 3D (ücretli)</option>
+                </select>
+                <p class="hint hint-warn" id="premium-hint" hidden>Premium mod Google 3D Tiles kullanır; istek başına ücretlendirilir.</p>
+              </div>
 
-          <div class="field span-2 section-label">
-            <span>Video yazıları <em>(isteğe bağlı — boş bırakılırsa otomatik oluşturulur)</em></span>
-          </div>
+              <div class="field">
+                <label for="drone-distance">Kamera uzaklığı</label>
+                <select id="drone-distance" name="droneDistance">
+                  <option value="cok_yakin">Çok yakın</option>
+                  <option value="yakin">Yakın</option>
+                  <option value="normal" selected>Normal</option>
+                  <option value="uzak">Uzak</option>
+                  <option value="cok_uzak">Çok uzak</option>
+                </select>
+              </div>
 
-          <div class="field span-2">
-            <label for="video-title">Üst başlık</label>
-            <input id="video-title" name="videoTitle" maxlength="50" placeholder="Örn. SATILIK PARSEL" />
-            <small class="hint">Boş bırakılırsa "SATILIK PARSEL" kullanılır.</small>
-          </div>
+              <div class="field">
+                <label for="camera-scenario">Kamera hareketi</label>
+                <select id="camera-scenario" name="cameraScenario">
+                  <option value="default" selected>Varsayılan — yaklaş ve dolaş</option>
+                  <option value="orbital">360° tur</option>
+                  <option value="approach">Yaklaşma</option>
+                  <option value="topdown">Kuşbakışı</option>
+                  <option value="cinematic">Sinematik</option>
+                  <option value="spiral">Sarmal iniş</option>
+                  <option value="reveal">Yükselerek açığa çıkarma</option>
+                  <option value="flyover">Üzerinden geçiş</option>
+                  <option value="perimeter">Sınır turu</option>
+                </select>
+              </div>
 
-          <div class="field">
-            <label for="video-ada-parsel">Ada / parsel satırı</label>
-            <input id="video-ada-parsel" name="videoAdaParsel" maxlength="50" placeholder="Örn. ADA 247 / PARSEL 1" />
-            <small class="hint">Boş bırakılırsa ada/parsel numarasından oluşturulur.</small>
-          </div>
-
-          <div class="field">
-            <label for="video-location">📍 Konum satırı</label>
-            <input id="video-location" name="videoLocation" maxlength="60" placeholder="Örn. BALIKESİR / İVRİNDİ / ÇUKUROBA" />
-            <small class="hint">Boş bırakılırsa il / ilçe / mahalle seçiminden oluşturulur.</small>
-          </div>
-
-          <div class="field span-2">
-            <label for="video-tags">Özellik etiketleri</label>
-            <input id="video-tags" name="videoTags" maxlength="120" placeholder="Örn. Sahil 3 km, Yola Cepheli, İmarlı, 500 m²" />
-            <small class="hint">Virgülle ayırın, en fazla 4 etiket gösterilir. Videonun sol panelinde renkli pill olarak görünür.</small>
-          </div>
-
-          <div class="field span-2">
-            <label for="voiceover-text">Seslendirme metni</label>
-            <textarea
-              id="voiceover-text"
-              name="voiceoverText"
-              rows="5"
-              maxlength="700"
-              placeholder="Örn. Balıkesir İvrindi ilçesi, Çukuroba Mahallesi’nde yer alan 247 ada 1 parsel. Yol kenarındaki konumuyla ulaşımı kolay, yatırım amaçlı değerlendirmeye uygun bir fırsat. Detaylı bilgi için bizimle iletişime geçebilirsiniz."></textarea>
-            <small class="hint">20 saniyelik video için ideal uzunluk yaklaşık 35–45 kelimedir. Boş bırakırsanız video sessiz üretilir.</small>
-          </div>
-
-          <div class="field">
-            <label for="voice-select">Ses</label>
-            <select id="voice-select" name="voice">
-              <option value="nova" selected>Nova</option>
-              <option value="alloy">Alloy</option>
-              <option value="shimmer">Shimmer</option>
-              <option value="onyx">Onyx</option>
-              <option value="echo">Echo</option>
-              <option value="fable">Fable</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="sample-text-btn">Örnek metin</label>
-            <button class="ghost" type="button" id="sample-text-btn">Örnek seslendirme ekle</button>
-          </div>
-
-          <div class="field span-2">
-            <label for="output-folder">Çıktı klasörü</label>
-            <div class="input-row">
-              <input id="output-folder" name="outputFolder" placeholder="Örn. C:\Users\Pc\Desktop\Videolar" />
-              <button class="ghost" type="button" id="browse-btn">Göz at…</button>
+              <div class="field span-2">
+                <label for="duration-seconds">Video süresi</label>
+                <select id="duration-seconds" name="durationSeconds">
+                  <option value="10">10 sn — kısa reels</option>
+                  <option value="15">15 sn</option>
+                  <option value="20" selected>20 sn — önerilen</option>
+                  <option value="30">30 sn</option>
+                  <option value="45">45 sn</option>
+                  <option value="60">60 sn</option>
+                </select>
+                <p class="hint" id="duration-hint">20 sn için ideal seslendirme yaklaşık 35–45 kelime.</p>
+              </div>
             </div>
-            <small class="hint">Boş bırakılırsa sistem temp klasörüne kaydedilir. Klasör yoksa otomatik oluşturulur.</small>
-          </div>
+          </details>
 
-          <div class="span-2 actions">
-            <button class="primary" type="submit" id="submit-btn">Videoyu üret</button>
-            <button class="ghost" type="button" id="reset-btn">Temizle</button>
-            <span id="badge" class="badge" hidden></span>
+          <!-- 3 — Overlay (optional) -->
+          <details class="form-section">
+            <summary class="form-section-head">
+              <span class="step-badge step-badge-muted">3</span>
+              <span class="form-section-title">
+                <strong>Logo ve yazılar</strong>
+                <small>Boş bırakırsanız videoda görünmez</small>
+              </span>
+              <span class="chip chip-optional">İsteğe bağlı</span>
+            </summary>
+            <div class="form-section-body grid">
+              <div class="field span-2">
+                <label>Logo</label>
+                <div class="logo-input-wrap">
+                  <label for="logo-input" class="logo-pick-btn ghost" id="logo-pick-label">Dosya seç</label>
+                  <input type="file" id="logo-input" accept="image/png,image/jpeg,image/webp" hidden />
+                  <span id="logo-filename" class="logo-filename">Henüz seçilmedi</span>
+                  <button type="button" class="ghost icon-btn" id="logo-clear-btn" hidden aria-label="Logoyu kaldır">✕</button>
+                </div>
+                <p class="hint">PNG önerilir. Önizlemede sürükleyerek konumlandırın.</p>
+              </div>
+
+              <div class="field">
+                <label for="logo-size">Logo boyutu</label>
+                <select id="logo-size">
+                  <option value="small">Küçük</option>
+                  <option value="medium" selected>Orta</option>
+                  <option value="large">Büyük</option>
+                </select>
+              </div>
+
+              <div class="field span-2">
+                <label for="video-title">Başlık</label>
+                <input id="video-title" name="videoTitle" maxlength="50" placeholder="Örn. Satılık parsel" />
+              </div>
+
+              <div class="field">
+                <label for="video-ada-parsel">Ada / parsel satırı</label>
+                <input id="video-ada-parsel" name="videoAdaParsel" maxlength="50" placeholder="ADA 247 / PARSEL 1" />
+              </div>
+
+              <div class="field">
+                <label for="video-location">Konum satırı</label>
+                <input id="video-location" name="videoLocation" maxlength="60" placeholder="İl / ilçe / mahalle" />
+              </div>
+
+              <div class="field span-2">
+                <label for="video-tags">Özellik etiketleri</label>
+                <input id="video-tags" name="videoTags" maxlength="120" placeholder="Sahil 3 km, Yola cepheli, İmarlı" />
+                <p class="hint">Virgülle ayırın · en fazla 4 etiket</p>
+              </div>
+            </div>
+          </details>
+
+          <!-- 4 — Voice -->
+          <details class="form-section">
+            <summary class="form-section-head">
+              <span class="step-badge step-badge-muted">4</span>
+              <span class="form-section-title">
+                <strong>Seslendirme</strong>
+                <small>AI metin okuma — boşsa video sessiz</small>
+              </span>
+              <span class="chip chip-optional">İsteğe bağlı</span>
+            </summary>
+            <div class="form-section-body grid">
+              <div class="field span-2">
+                <div class="label-row">
+                  <label for="voiceover-text">Metin</label>
+                  <span id="voiceover-count" class="char-count" aria-live="polite">0 / 700</span>
+                </div>
+                <textarea
+                  id="voiceover-text"
+                  name="voiceoverText"
+                  rows="4"
+                  maxlength="700"
+                  placeholder="Parseli tanıtan kısa bir metin yazın…"></textarea>
+              </div>
+
+              <div class="field">
+                <label for="voice-select">Ses tonu</label>
+                <select id="voice-select" name="voice">
+                  <option value="nova" selected>Nova — dengeli</option>
+                  <option value="alloy">Alloy</option>
+                  <option value="shimmer">Shimmer</option>
+                  <option value="onyx">Onyx</option>
+                  <option value="echo">Echo</option>
+                  <option value="fable">Fable</option>
+                </select>
+              </div>
+
+              <div class="field field-align-end">
+                <button class="ghost full-width" type="button" id="sample-text-btn">Örnek metin doldur</button>
+              </div>
+            </div>
+          </details>
+
+          <!-- 5 — Output -->
+          <details class="form-section">
+            <summary class="form-section-head">
+              <span class="step-badge step-badge-muted">5</span>
+              <span class="form-section-title">
+                <strong>Kayıt yeri</strong>
+                <small>Boş bırakırsanız geçici klasöre kaydedilir</small>
+              </span>
+            </summary>
+            <div class="form-section-body">
+              <div class="field">
+                <label for="output-folder">Klasör yolu</label>
+                <div class="input-row">
+                  <input id="output-folder" name="outputFolder" placeholder="C:\Users\...\Videolar" />
+                  <button class="ghost" type="button" id="browse-btn">Göz at</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="form-actions-bar">
+            <button class="primary" type="submit" id="submit-btn">
+              <span class="btn-label">Videoyu üret</span>
+            </button>
+            <button class="ghost" type="button" id="reset-btn">Sıfırla</button>
+            <span id="badge" class="status-badge" hidden role="status"></span>
           </div>
         </form>
 
-        <div class="note">
-          Seslendirme için OpenAI API anahtarı sunucuda yapılandırılmış olmalıdır
-          (<code>OpenAI:ApiKey</code>). Anahtarları repoya koymayın.
-        </div>
+        <p class="note">
+          Seslendirme için sunucuda <code>OpenAI:ApiKey</code> tanımlı olmalıdır.
+        </p>
       </section>
 
-      <section class="card panel" id="result-panel">
-        <h2>Sonuç</h2>
-        <p class="sub">Başarılı yanıtta <code>finalVideo</code> yolu üretilen MP4 dosyasını gösterir (MVP: yerel disk).</p>
+      <section class="card panel" id="result-panel" aria-labelledby="preview-heading">
+        <div class="panel-head">
+          <h2 id="preview-heading">Önizleme</h2>
+          <p class="sub">Videoda nasıl görüneceğini buradan kontrol edin</p>
+        </div>
+
+        <ol class="preview-steps">
+          <li>İsteğe bağlı alanları doldurun veya araç çubuğundan öğe ekleyin</li>
+          <li>Öğeleri sürükleyerek konumlandırın</li>
+          <li><kbd>Del</kbd> ile seçili öğeyi silin</li>
+        </ol>
 
         <div class="preview-editor">
-          <div class="content-toolbar">
-            <span class="toolbar-title">İçerik Ekle</span>
-            <button type="button" class="tool-item" draggable="true" data-tool="title">Başlık</button>
-            <button type="button" class="tool-item" draggable="true" data-tool="ada-parsel">Ada / Parsel</button>
-            <button type="button" class="tool-item" draggable="true" data-tool="location">Konum</button>
-            <button type="button" class="tool-item" draggable="true" data-tool="tag">Özellik Etiketi</button>
-            <button type="button" class="tool-item" draggable="true" data-tool="logo">Logo</button>
-            <button type="button" class="tool-item" draggable="true" data-tool="cta">CTA / İletişim</button>
-            <button type="button" class="tool-item" draggable="true" data-tool="freetext">Boş Metin</button>
+          <div class="content-toolbar" role="toolbar" aria-label="Önizlemeye öğe ekle">
+            <span class="toolbar-title">Sürükleyip bırakın</span>
+            <div class="toolbar-chips">
+              <button type="button" class="tool-item" draggable="true" data-tool="title" title="Başlık kutusu">Başlık</button>
+              <button type="button" class="tool-item" draggable="true" data-tool="ada-parsel" title="Ada parsel">Ada/Parsel</button>
+              <button type="button" class="tool-item" draggable="true" data-tool="location" title="Konum">Konum</button>
+              <button type="button" class="tool-item" draggable="true" data-tool="tag" title="Etiket">Etiket</button>
+              <button type="button" class="tool-item" draggable="true" data-tool="logo" title="Logo">Logo</button>
+              <button type="button" class="tool-item" draggable="true" data-tool="cta" title="İletişim">CTA</button>
+              <button type="button" class="tool-item" draggable="true" data-tool="freetext" title="Serbest metin">Metin</button>
+            </div>
           </div>
-          <div class="preview-wrap">
-            <span class="preview-label">Önizleme — sürükle &amp; bırak · seç · Del ile sil</span>
-            <canvas id="preview-canvas" width="540" height="960"></canvas>
+
+          <div class="preview-stage">
+            <canvas id="preview-canvas" width="540" height="960" aria-label="Dikey video önizlemesi"></canvas>
             <div class="preview-controls">
-              <span class="preview-drag-hint">Toolbar'dan canvas'a sürükle · öğeyi taşı</span>
               <button type="button" id="reset-positions-btn" class="ghost tiny">Konumları sıfırla</button>
             </div>
           </div>
         </div>
 
-        <div class="status">
+        <div class="status" id="status-block">
           <span class="spinner" aria-hidden="true"></span>
-          <span id="status-line">Hazır.</span>
+          <span id="status-line">Hazır — parsel bilgilerini girip videoyu üretebilirsiniz.</span>
         </div>
-        <pre class="out" id="output"></pre>
+
+        <details class="result-details">
+          <summary>Teknik yanıt (JSON)</summary>
+          <pre class="out" id="output" aria-label="API yanıtı"></pre>
+        </details>
       </section>
     </main>
 
     <footer class="footer">
-      <span>SanalDrone.API — statik arayüz <code>wwwroot</code></span>
-      <span>Üretimde anahtarları asla repoya koymayın; user secrets / ortam değişkeni kullanın.</span>
+      <span>SanalDrone · Yerel MVP</span>
+      <span class="footer-muted">API anahtarlarını repoya eklemeyin</span>
     </footer>
   </div>
 
